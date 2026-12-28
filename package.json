@@ -1,0 +1,13 @@
+{
+  "name": "zuu-wish",
+  "version": "2.0.0",
+  "description": "Zuu Wish 💌 — 100% Client-Side Surprise, Quiz, NGL & Wish Card Hub",
+  "scripts": {
+    "dev": "node server.js",
+    "start": "node server.js",
+    "test": "node tests/run-tests.js"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  }
+}

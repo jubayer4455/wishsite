@@ -1,0 +1,509 @@
+<!doctype html>
+<html lang='bn'>
+<head>
+<meta charset='utf-8'>
+<meta name='viewport' content='width=device-width,initial-scale=1'>
+<meta name='theme-color' content='#be123c'>
+<title>Zuu Wish 💌 — সারপ্রাইজ ও উইশ হাব</title>
+<meta property='og:title' content='Zuu Wish 💌 — সারপ্রাইজ ও উইশ হাব'>
+<meta property='og:description' content='তোমার জন্য একটা ছোট্ট সারপ্রাইজ অপেক্ষা করছে 🥹'>
+<link rel='icon' type='image/svg+xml' href='favicon.svg'>
+<link rel='preconnect' href='https://fonts.googleapis.com'>
+<link rel='preconnect' href='https://fonts.gstatic.com' crossorigin>
+<link href='https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;500;600;700&display=swap' rel='stylesheet'>
+<link rel='stylesheet' href='assets/styles.css'>
+</head>
+<body data-theme='pink'>
+<div class='hearts' id='hearts' aria-hidden='true'></div>
+<div class='toast' id='toast' role='status' aria-live='polite'></div>
+<button type='button' class='music-btn' id='musicBtn' title='ব্যাকগ্রাউন্ড মিউজিক' aria-pressed='false'>🔇 মিউজিক</button>
+<canvas id='storyCanvas' width='720' height='1080' hidden></canvas>
+
+<main>
+
+<section class='card' id='notFoundCard' hidden>
+  <div class='big'>🔎</div>
+  <h1>লিংকটি খুঁজে পাওয়া যায়নি</h1>
+  <p id='notFoundSub'>এই সারপ্রাইজ লিংকটি অসম্পূর্ণ অথবা এই ব্রাউজারে সংরক্ষিত নেই।</p>
+  <div style='margin-top:16px'>
+    <a href='/' class='btn full' style='display:block;text-decoration:none'>নতুন সারপ্রাইজ বানাও 💌</a>
+  </div>
+</section>
+
+<!-- ================= UNIFIED GENERATOR HUB ================= -->
+<section class='card' id='gen' hidden>
+  <div class='brand-pill'>✨ Zuu Wish • ১০০% ব্রাউজার-ভিত্তিক</div>
+  <div class='big' id='genEmoji'>💌</div>
+  <h1 id='genTitle'>প্রপোজাল লিংক বানাও</h1>
+  <p id='genSub'>নাম দাও, লিংক রেডি। পাঠিয়ে দাও তোমার স্পেশাল মানুষকে।</p>
+
+  <!-- Global Theme Picker for All 4 Modes -->
+  <div class='theme-strip' id='cTheme' role='group' aria-label='থিম বেছে নাও'></div>
+
+  <!-- 5-Category Segmented Mode Switcher -->
+  <div style='font-size:13.5px;font-weight:700;color:var(--r);text-align:left;margin:4px 0 6px'>✨ কোন ধরনের সারপ্রাইজ লিংক বানাবে?</div>
+  <div class='mode-switcher' role='tablist' aria-label='সারপ্রাইজ মোড'>
+    <button type='button' class='mode-tab active' role='tab' aria-selected='true' data-mode='proposal'>💌 ডেট প্রপোজাল</button>
+    <button type='button' class='mode-tab' role='tab' aria-selected='false' data-mode='quiz'>🏆 বন্ধু কুইজ</button>
+    <button type='button' class='mode-tab' role='tab' aria-selected='false' data-mode='ngl'>🕵️ গোপন মেসেজ</button>
+    <button type='button' class='mode-tab' role='tab' aria-selected='false' data-mode='wish'>🎂 জন্মদিন / সরি</button>
+    <button type='button' class='mode-tab featured' role='tab' aria-selected='false' data-mode='ascii'>🎨 ASCII স্টুডিও (Living Portrait)</button>
+  </div>
+
+  <!-- Mode Pane 1: Date Proposal -->
+  <div class='mode-pane' id='paneProposal'>
+    <label for='gTo'>তার নাম</label>
+    <input id='gTo' maxlength='40' placeholder='যেমন: মিথিলা'>
+    <label for='gFrom'>তোমার নাম</label>
+    <input id='gFrom' maxlength='40' placeholder='যেমন: রিয়াদ'>
+
+    <button type='button' class='adv-toggle' id='advToggle' aria-expanded='false' aria-controls='advBox'>
+      <span>⚙️ প্রশ্ন, চিরকুট ও WhatsApp যুক্ত করো (ঐচ্ছিক)</span>
+      <span id='advArrow'>▼</span>
+    </button>
+    <div class='adv-box' id='advBox' hidden>
+      <label for='gWa' style='margin-top:2px'>তোমার WhatsApp নম্বর (উত্তর পাঠানোর জন্য)</label>
+      <input id='gWa' inputmode='tel' maxlength='20' placeholder='01XXXXXXXXX'>
+      <div style='font-size:13.5px;font-weight:600;margin:11px 0 5px'>কী প্রশ্ন করতে চাও?</div>
+      <div class='chips' id='cQ'></div>
+      <label for='gQ'>অথবা নিজের মতো প্রশ্ন লিখো</label>
+      <input id='gQ' maxlength='120' placeholder='অথবা নিজের মতো প্রশ্ন লিখো…'>
+      <label for='gNote'>সিক্রেট চিঠি / মনের কথা</label>
+      <textarea id='gNote' rows='2' maxlength='500' placeholder='যেমন: অনেকদিন ধরেই তোমাকে একটা কথা বলতে চেয়েছিলাম…'></textarea>
+    </div>
+    <div style='margin-top:14px'>
+      <button type='button' class='btn full' id='gMake'>প্রপোজাল লিংক তৈরি করো</button>
+    </div>
+  </div>
+
+  <!-- Mode Pane 2: Friend Quiz -->
+  <div class='mode-pane' id='paneQuiz' hidden>
+    <label for='qzCreator'>তোমার নাম</label>
+    <input id='qzCreator' maxlength='40' placeholder='যেমন: রিয়াদ'>
+    <div class='quiz-setup-box'>
+      <div class='step-meta'>
+        <span id='qzStepLbl'>প্রশ্ন ১ / ১০</span>
+        <button type='button' class='chip' id='qzEditToggle' style='padding:4px 10px;font-size:12px;color:var(--r)'>✍️ প্রশ্ন/অপশন বদলাও</button>
+      </div>
+      <div style='font-size:12px;color:var(--mute);margin-bottom:4px'>তোমার জন্য সঠিক উত্তরটি সিলেক্ট করো (চাইলে প্রশ্ন নিজের মতো লিখতে পারো):</div>
+      <div style='font-weight:700;font-size:15px;margin:6px 0 8px;color:var(--ink)' id='qzSetupQ'></div>
+
+      <div class='qz-edit-box' id='qzEditBox' hidden>
+        <div style='display:flex;justify-content:space-between;align-items:center;margin-bottom:6px'>
+          <span style='font-size:12.5px;font-weight:700;color:var(--r)'>✍️ নিজের মতো প্রশ্ন ও ৪টি অপশন লিখো:</span>
+          <button type='button' class='chip' id='qzResetDefaultBtn' style='padding:3px 8px;font-size:11px'>↺ ডিফল্ট প্রশ্ন</button>
+        </div>
+        <label for='qzEditQInput' style='margin:4px 0'>কাস্টম প্রশ্ন</label>
+        <input id='qzEditQInput' maxlength='140' placeholder='তোমার কাস্টম প্রশ্ন লিখো…' style='padding:9px 11px;font-size:14px;border-radius:11px'>
+        <div class='qz-edit-grid'>
+          <input id='qzEditOpt0' aria-label='অপশন ১' maxlength='60' placeholder='অপশন ১'>
+          <input id='qzEditOpt1' aria-label='অপশন ২' maxlength='60' placeholder='অপশন ২'>
+          <input id='qzEditOpt2' aria-label='অপশন ৩' maxlength='60' placeholder='অপশন ৩'>
+          <input id='qzEditOpt3' aria-label='অপশন ৪' maxlength='60' placeholder='অপশন ৪'>
+        </div>
+      </div>
+
+      <div class='chips grid2' id='qzSetupOpts'></div>
+      <div style='display:flex;justify-content:space-between;margin-top:10px;gap:8px'>
+        <button type='button' class='btn sm back' id='qzPrevBtn'>← আগের প্রশ্ন</button>
+        <button type='button' class='btn sm outline' id='qzNextBtn'>পরের প্রশ্ন →</button>
+      </div>
+    </div>
+    <div style='margin-top:14px'>
+      <button type='button' class='btn full' id='qzMake'>কুইজ লিংক তৈরি করো 🏆</button>
+    </div>
+  </div>
+
+  <!-- Mode Pane 3: Secret Anonymous Message Box -->
+  <div class='mode-pane' id='paneNgl' hidden>
+    <label for='nglOwner'>তোমার নাম / ডাকনাম</label>
+    <input id='nglOwner' maxlength='40' placeholder='যেমন: রিয়াদ'>
+    <label for='nglPrompt'>ইনবক্সের শিরোনাম (ঐচ্ছিক)</label>
+    <input id='nglPrompt' maxlength='140' placeholder='নাম গোপন রেখে আমাকে যেকোনো কথা বা প্রশ্ন লিখে যাও!'>
+    <div style='margin-top:14px'>
+      <button type='button' class='btn full' id='nglMake'>গোপন মেসেজ লিংক তৈরি করো 🕵️</button>
+    </div>
+  </div>
+
+  <!-- Mode Pane 4: Birthday Cake & Sorry Card -->
+  <div class='mode-pane' id='paneWish' hidden>
+    <div style='font-size:13.5px;font-weight:600;margin:11px 0 5px'>কোন ধরনের সারপ্রাইজ পাঠাতে চাও?</div>
+    <div class='chips grid2' id='wishTypeChips'>
+      <button type='button' class='chip on' data-wtype='birthday'>🎂 জন্মদিনের কেক</button>
+      <button type='button' class='chip' data-wtype='sorry'>🥺 রাগ ভাঙানো (Sorry)</button>
+    </div>
+    <label for='wTo'>তার নাম</label>
+    <input id='wTo' maxlength='40' placeholder='যেমন: মিথিলা'>
+    <label for='wFrom'>তোমার নাম</label>
+    <input id='wFrom' maxlength='40' placeholder='যেমন: রিয়াদ'>
+    <label for='wNote' id='wMsgLbl'>জন্মদিনের শুভেচ্ছা বার্তা 🎂</label>
+    <textarea id='wNote' rows='2' maxlength='500' placeholder='যেমন: শুভ জন্মদিন! তোমার প্রতিটি দিন আনন্দে ভরে উঠুক…'></textarea>
+    <div style='margin-top:14px'>
+      <button type='button' class='btn full' id='wMake'>সারপ্রাইজ লিংক তৈরি করো ✨</button>
+    </div>
+  </div>
+
+  <!-- Mode Pane 5: ASCII Studio -->
+  <div class='mode-pane' id='paneAscii' hidden>
+    <div class='ascii-feature-card'>
+      <div style='font-weight:700;color:var(--r);font-size:15px'>🎨 Living Colored ASCII Art Portrait Studio</div>
+      <p class='small' style='margin:4px 0 0'>কোনো লগইন বা আইডি-পাসওয়ার্ড ছাড়াই প্রতিটি ব্রাউজারে আলাদা প্রাইভেট স্টুডিও—তোমার ডেটা শুধু তোমারই থাকবে।</p>
+      <ul class='ascii-feature-list'>
+        <li>ছবি, ভিডিও বা লাইভ ক্যামেরা থেকে HD ফেস ও AI ব্যাকগ্রাউন্ড কাটআউট</li>
+        <li>৬টি রিভিল প্রিসেট (Falling Hearts সহ), মিউজিক, 3D রোজ বুকে ও ব্রেইল গার্ডেন</li>
+        <li>প্রাইভেট আনলিস্টেড শেয়ার লিংক, QR কোড, Video (9:16) এবং Standalone HTML এক্সপোর্ট</li>
+      </ul>
+    </div>
+    <button type='button' class='btn full' id='openAsciiStudioBtn'>🎨 ASCII স্টুডিও ওপেন করো →</button>
+    <div style='margin-top:12px'>
+      <label for='asciiOpenTokenInput'>অথবা পোর্ট্রেট কোড / লিংক দিয়ে ওপেন করো</label>
+      <div style='display:flex;gap:8px;margin-top:4px'>
+        <input id='asciiOpenTokenInput' placeholder='শেয়ার কোড বা ?p=... লিংক পেস্ট করো' style='flex:1'>
+        <button type='button' class='btn sm outline' id='openAsciiTokenBtn'>ওপেন</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Generated Link + Offline QR + Current Item Report -->
+  <div id='gOut' hidden>
+    <p class='small' style='margin-top:14px;color:var(--r);font-weight:700;text-align:left'>তোমার সিক্রেট সারপ্রাইজ লিংক:</p>
+    <div class='link' id='gLink'></div>
+    <div class='mbtns' style='margin-top:10px'>
+      <button type='button' class='btn sm' id='gCopy' style='flex:1'>লিংক কপি</button>
+      <button type='button' class='btn sm outline' id='gCopy2' style='flex:1'>মেসেজসহ কপি</button>
+    </div>
+    <div class='qr-wrap' id='qrWrap'>
+      <div style='font-size:13px;font-weight:700;color:var(--r)'>অফলাইন সারপ্রাইজ QR Code</div>
+      <canvas id='qrCanvas' width='260' height='260' aria-label='সারপ্রাইজ লিংকের QR Code'></canvas>
+      <button type='button' class='chip' id='dlQr' style='font-size:13px;padding:6px 14px'>QR Code ডাউনলোড</button>
+    </div>
+    <div class='tracker' id='gTracker' hidden>
+      <div class='tracker-head'>
+        <span id='gTrackerTitle'>ব্রাউজার রিপোর্ট</span>
+        <button type='button' class='chip' id='gRefresh' style='padding:4px 10px;font-size:12px'>রিফ্রেশ</button>
+      </div>
+      <div id='gStatusText'></div>
+    </div>
+  </div>
+
+  <!-- Browser Activity Report Center (Supabase + LocalStorage Per-User) -->
+  <div class='report-box' id='browserReportBox'>
+    <div class='report-head'>
+      <div>
+        <strong style='color:var(--r);font-size:14.5px'>📊 আমার প্রাইভেট রিপোর্ট</strong>
+        <span class='badge' id='reportCountBadge' style='margin-left:6px'>০টি</span>
+      </div>
+      <div style='display:flex;gap:6px;align-items:center;flex-wrap:wrap'>
+        <span class='badge' id='supabaseStateBadge'>Supabase যুক্ত হচ্ছে…</span>
+        <button type='button' class='chip' id='repRefreshBtn' style='padding:4px 9px;font-size:12px'>রিফ্রেশ</button>
+        <button type='button' class='chip' id='repClearBtn' style='padding:4px 9px;font-size:12px'>সব মুছো</button>
+      </div>
+    </div>
+    <p class='small' style='margin:0 0 8px'>তোমার প্রতিটি লিংক আলাদা প্রাইভেট কী-তে সেভ থাকে—অন্য কেউ কারো ডেটা দেখতে পারবে না। লিংকটি ওপেন হয়েছে কি না ও কী উত্তর এসেছে এখানে দেখা যাবে।</p>
+    <label for='repSearch' style='margin:4px 0'>রিপোর্ট খুঁজো</label>
+    <input id='repSearch' placeholder='নাম বা মোড দিয়ে খুঁজো…' style='padding:8px 11px;font-size:13.5px'>
+    <div class='report-list' id='reportList'></div>
+  </div>
+  <div class='visit'>তুমিও একটু ঘুরে আসো → <a href='https://hellojubayer.vercel.app' target='_blank' rel='noopener'>hellojubayer.vercel.app</a></div>
+</section>
+
+<!-- ================= RECIPIENT VIEWS ================= -->
+
+<!-- 1. Proposal Intro -->
+<section class='card' id='intro' hidden>
+  <div class='big' id='envIcon'>💌</div>
+  <h1 id='iH'></h1>
+  <p id='iP'></p>
+  <div class='love-letter' id='iNoteBox' hidden>
+    <div class='love-letter-title'>📜 তোমার জন্য একটি ছোট্ট চিরকুট:</div>
+    <div class='love-letter-body' id='iNoteText'></div>
+  </div>
+  <div style='margin-top:18px'><button type='button' class='btn full' id='iGo'>খুলে দেখো 🥰</button></div>
+</section>
+
+<!-- 1b. Proposal Ask -->
+<section class='card' id='ask' hidden>
+  <div class='big'>🥺</div>
+  <h1 id='aH'></h1>
+  <div class='match-box' id='askMatchBox'>
+    <div class='match-label' id='askMatchLbl'></div>
+    <div class='match-bar-bg'><div class='match-bar-fill' id='askMatchFill'></div></div>
+  </div>
+  <div class='btns' id='askBtns'>
+    <button type='button' class='btn' id='yes'>Yes 💖</button>
+    <button type='button' class='btn no' id='no'>No</button>
+  </div>
+  <div class='taunt' id='taunt'></div>
+</section>
+
+<!-- 1c. Proposal Wizard Details -->
+<section class='card' id='details' hidden>
+  <div class='step-header'>
+    <div class='step-meta'>
+      <span id='stepTitle'>ধাপ ১: দিন ও সময়</span>
+      <span id='stepCount'>১ / ৪</span>
+    </div>
+    <div class='step-bar-bg'><div class='step-bar-fill' id='stepBarFill'></div></div>
+  </div>
+
+  <div class='step-pane' id='step1'>
+    <label for='dDate' style='margin-top:4px'>কোন দিন আমাদের দেখা হবে? 📅</label>
+    <input type='date' id='dDate'>
+    <div style='font-size:13.5px;font-weight:600;margin:11px 0 5px'>কখন দেখা হবে দুজনে? 🕰️</div>
+    <div class='chips grid2' id='cTime'></div>
+    <label for='dTime'>অথবা নিজের মতো সময় বেছে নাও</label>
+    <input type='time' id='dTime'>
+    <div class='step-nav'>
+      <button type='button' class='btn full' id='nextStep1'>পরের ধাপ →</button>
+    </div>
+  </div>
+
+  <div class='step-pane' id='step2' hidden>
+    <div style='font-size:13.5px;font-weight:600;margin:4px 0 6px'>কোথায় ঘুরতে যাবে? 📍</div>
+    <div class='chips grid2' id='cLoc'></div>
+    <label for='oLoc'>অথবা নিজের পছন্দের জায়গা লিখো</label>
+    <input id='oLoc' maxlength='80' placeholder='যেমন: টিএসসি বা হাতিরঝিল…'>
+    <div class='step-nav'>
+      <button type='button' class='btn back' id='prevStep2'>← পেছনে</button>
+      <button type='button' class='btn' id='nextStep2'>পরের ধাপ →</button>
+    </div>
+  </div>
+
+  <div class='step-pane' id='step3' hidden>
+    <div style='font-size:13.5px;font-weight:600;margin:4px 0 6px'>কী খাবে? 🍽️ (একাধিক বাছাই করা যাবে)</div>
+    <div class='chips grid2' id='cFood'></div>
+    <label for='oFood'>অন্য কোনো খাবার (ঐচ্ছিক)</label>
+    <input id='oFood' maxlength='60' placeholder='অন্য কোনো খাবার…'>
+    <div style='font-size:13.5px;font-weight:600;margin:11px 0 6px'>কী গিফট পেলে খুশি হবে? 🎁 (ঐচ্ছিক)</div>
+    <div class='chips grid2' id='cGift'></div>
+    <label for='oGift'>অন্য কোনো গিফট (ঐচ্ছিক)</label>
+    <input id='oGift' maxlength='60' placeholder='অন্য কোনো গিফট…'>
+    <div class='step-nav'>
+      <button type='button' class='btn back' id='prevStep3'>← পেছনে</button>
+      <button type='button' class='btn' id='nextStep3'>পরের ধাপ →</button>
+    </div>
+  </div>
+
+  <div class='step-pane' id='step4' hidden>
+    <div style='font-size:13.5px;font-weight:600;margin:4px 0 6px'>কেমন পোশাক পরবো দুজনে? 👗</div>
+    <div class='chips grid2' id='cDress'></div>
+    <label for='oDress'>অন্য পোশাক বা রঙ লিখো (ঐচ্ছিক)</label>
+    <input id='oDress' maxlength='80' placeholder='অন্য পোশাক বা রঙ লিখো…'>
+    <label for='oReply'>তার জন্য ছোট্ট কোনো কথা বা শর্ত লিখবে? ✍️ (ঐচ্ছিক)</label>
+    <input id='oReply' maxlength='240' placeholder='যেমন: দেরি করলে কিন্তু কথা বলব না!'>
+    <div class='step-nav'>
+      <button type='button' class='btn back' id='prevStep4'>← পেছনে</button>
+      <button type='button' class='btn' id='dGo'>কনফার্ম করো 💌</button>
+    </div>
+  </div>
+</section>
+
+<!-- 1d. Proposal Done -->
+<section class='card' id='done' hidden>
+  <div class='big'>💖</div>
+  <h1>দারুণ! ডেট ফিক্সড 🥳</h1>
+  <div class='countdown-box' id='countdownBox' hidden></div>
+  <div class='sum' id='sum'></div>
+  <div class='card-preview-wrap'>
+    <canvas id='cardCanvas' width='800' height='1080'></canvas>
+  </div>
+  <div class='mbtns' style='margin-bottom:8px'>
+    <button type='button' class='btn outline full' id='dlCard'>ডেট কার্ড ডাউনলোড করো (PNG)</button>
+    <button type='button' class='btn full' id='send'></button>
+    <button type='button' class='btn sm outline full' id='sendReplySync'>রিপোর্ট সিঙ্ক লিংক কপি করো 🔗</button>
+    <button type='button' class='btn sm back full' id='replayProposalBtn' hidden>আবার প্রথম থেকে দেখো ↺</button>
+  </div>
+  <p class='small' id='sendNote'></p>
+  <div class='visit'><a href='/' style='color:var(--r);font-weight:700;text-decoration:none'>নিজের সারপ্রাইজ লিংক বানাও ✨</a></div>
+</section>
+
+<!-- 2. Quiz Player -->
+<section class='card' id='quizPlayCard' hidden>
+  <div class='big'>🏆</div>
+  <h1 id='qzPlayTitle'>আমাকে কতটুকু চেনো?</h1>
+  <p id='qzPlaySub'>১০টি প্রশ্নের উত্তর দিয়ে প্রমাণ করো!</p>
+
+  <div id='qzStartPane'>
+    <label for='qzPlayerName'>তোমার নাম লিখো</label>
+    <input id='qzPlayerName' maxlength='40' placeholder='যেমন: সামিয়া'>
+    <div style='margin-top:14px'>
+      <button type='button' class='btn full' id='qzStartBtn'>কুইজ শুরু করো →</button>
+    </div>
+    <div id='qzPreLbWrap' style='margin-top:16px' hidden>
+      <div style='font-weight:700;font-size:14px;color:var(--r);text-align:left'>🏅 লিডারবোর্ড (কে কত পেল):</div>
+      <div class='lb-list' id='qzPreLb'></div>
+    </div>
+  </div>
+
+  <div id='qzGamePane' hidden>
+    <div class='step-header' style='margin-top:10px'>
+      <div class='step-meta'>
+        <span id='qzPlayStep'>প্রশ্ন ১ / ১০</span>
+        <span id='qzPlayScore'>স্কোর: ০</span>
+      </div>
+      <div class='step-bar-bg'><div class='step-bar-fill' id='qzPlayBar'></div></div>
+    </div>
+    <h2 style='font-size:18px;margin:10px 0 12px;text-align:left' id='qzPlayQText'></h2>
+    <div class='chips grid2' id='qzPlayOpts'></div>
+  </div>
+
+  <div id='qzResultPane' hidden>
+    <div class='love-letter' style='text-align:center;margin-top:12px'>
+      <div style='font-size:28px;font-weight:700;color:var(--r)' id='qzFinalScoreTxt'></div>
+      <p id='qzFinalComment' style='color:var(--letter-ink);font-weight:600'></p>
+    </div>
+    <div class='card-preview-wrap'>
+      <canvas id='qzCertCanvas' width='800' height='600'></canvas>
+    </div>
+    <button type='button' class='btn outline full' id='dlQzCert' style='margin-bottom:8px'>🥇 সার্টিফিকেট কার্ড ডাউনলোড করো (PNG)</button>
+    <button type='button' class='btn sm outline full' id='qzShareReplyBtn' style='margin-bottom:8px'>রেজাল্ট সিঙ্ক লিংক কপি করে বন্ধুকে পাঠাও 🔗</button>
+    <div style='display:flex;justify-content:space-between;align-items:center;margin-top:12px'>
+      <span style='font-weight:700;font-size:14px;color:var(--r)'>🏆 লাইভ লিডারবোর্ড:</span>
+      <span style='font-size:11.5px;color:var(--mute)'>👀 নামের ওপর ক্লিক করে উত্তর দেখো</span>
+    </div>
+    <div class='lb-list' id='qzResultLb'></div>
+    <div style='margin-top:14px'>
+      <a href='/' class='btn full' style='display:block;text-decoration:none'>নিজের কুইজ লিংক বানাও ✨</a>
+    </div>
+  </div>
+</section>
+
+<!-- 3. Anonymous NGL -->
+<section class='card' id='nglSendCard' hidden>
+  <div class='big'>🕵️</div>
+  <h1 id='nglSendTitle'>গোপন বার্তা পাঠাও</h1>
+  <p id='nglSendPrompt'>নাম গোপন রেখে মনের যেকোনো কথা লিখে যাও!</p>
+  <div style='margin:8px 0'><span class='badge'>🔒 তোমার নাম ১০০% গোপন থাকবে</span></div>
+
+  <div id='nglFormPane'>
+    <div style='font-size:13.5px;font-weight:600;text-align:left;margin:10px 0 5px'>মেসেজের ধরন বেছে নাও</div>
+    <div class='chips grid2' id='nglTagChips'>
+      <button type='button' class='chip on' data-ntag='💖 গোপন ক্রাশ'>💖 গোপন ক্রাশ</button>
+      <button type='button' class='chip' data-ntag='🔥 সত্যি কথা'>🔥 সত্যি কথা</button>
+      <button type='button' class='chip' data-ntag='😂 মজার রোস্ট'>😂 মজার রোস্ট</button>
+      <button type='button' class='chip' data-ntag='❓ গোপন প্রশ্ন'>❓ গোপন প্রশ্ন</button>
+    </div>
+    <div style='display:flex;justify-content:space-between;align-items:center;margin-top:12px'>
+      <label for='nglMsgInput' style='margin:0'>তোমার গোপন মেসেজ</label>
+      <button type='button' class='chip' id='nglDiceBtn' style='padding:4px 10px;font-size:12px'>🎲 র‍্যান্ডম মেসেজ</button>
+    </div>
+    <textarea id='nglMsgInput' rows='3' maxlength='500' placeholder='এখানে নির্ভয়ে তোমার মনের কথা লিখো…' style='margin-top:6px'></textarea>
+    <div style='margin-top:14px'>
+      <button type='button' class='btn full' id='nglSendBtn'>গোপনে পাঠিয়ে দাও 🚀</button>
+    </div>
+  </div>
+
+  <div id='nglSentPane' hidden>
+    <div class='love-letter' style='text-align:center'>
+      <h2 style='margin:0 0 6px;color:var(--r)'>মেসেজ সেভ হয়েছে! 🎉</h2>
+      <p style='color:var(--letter-ink)'>এই ব্রাউজারের রিপোর্টে যোগ হয়েছে। অন্য ডিভাইসে পাঠাতে নিচের সিঙ্ক লিংক শেয়ার করতে পারো।</p>
+    </div>
+    <button type='button' class='btn sm outline full' id='nglShareReplyBtn' style='margin-bottom:8px'>গোপন মেসেজ সিঙ্ক লিংক কপি করো 🔗</button>
+    <button type='button' class='btn outline full' id='nglAgainBtn' style='margin-bottom:8px'>আরেকটি গোপন মেসেজ পাঠাও</button>
+    <a href='/' class='btn full' style='display:block;text-decoration:none'>নিজের গোপন ইনবক্স লিংক খোলো 🕵️</a>
+  </div>
+</section>
+
+<!-- 4a. Interactive Birthday Cake -->
+<section class='card' id='bdayCard' hidden>
+  <div class='big' id='bdayTopEmoji'>🎂</div>
+  <h1 id='bdayTitle'>শুভ জন্মদিন!</h1>
+  <p id='bdaySub'>কেকের মোমবাতিতে ফুঁ দিয়ে সারপ্রাইজ আনলক করো!</p>
+
+  <button type='button' class='cake-stage' id='cakeStage' aria-label='মোমবাতি নেভাতে কেকের ওপর ট্যাপ করো'>
+    <div class='candles-row'>
+      <div class='candle'><div class='flame' id='fl1'></div></div>
+      <div class='candle'><div class='flame' id='fl2'></div></div>
+      <div class='candle'><div class='flame' id='fl3'></div></div>
+    </div>
+    <div class='cake-top'></div>
+    <div class='cake-btm'></div>
+    <div class='cake-plate'></div>
+  </button>
+
+  <div id='bdayBlowControls'>
+    <div class='mbtns'>
+      <button type='button' class='btn sm' id='bdayMicBtn'>🎙️ মাইক্রোফোনে ফুঁ দাও</button>
+      <button type='button' class='btn sm outline' id='bdayTapBtn'>💨 ট্যাপ করে ফুঁ দাও</button>
+    </div>
+    <p class='small' id='bdayMicStatus'>মাইক্রোফোন অন করে জোরে ফুঁ দাও অথবা কেকের ওপর ট্যাপ করো!</p>
+  </div>
+
+  <div class='balloon-stage' id='bdayBalloonStage' hidden>
+    <div style='font-weight:700;font-size:15px;color:var(--r)' id='bdayPopStatus'>🎈 ৩টি বেলুন ও গিফট বক্স ট্যাপ করে ফাটাও! (০ / ৩)</div>
+    <p class='small' style='margin:4px 0 0'>সবগুলো ফাটালেই জন্মদিনের সিক্রেট কার্ড আনলক হবে!</p>
+    <div class='balloon-row'>
+      <button type='button' class='balloon-btn' id='bPop1' data-bidx='0'>
+        <span class='b-ico' id='bIco1'>🎈</span>
+        <span class='b-lbl' id='bLbl1'>ট্যাপ করো</span>
+      </button>
+      <button type='button' class='balloon-btn' id='bPop2' data-bidx='1'>
+        <span class='b-ico' id='bIco2'>🎁</span>
+        <span class='b-lbl' id='bLbl2'>গিফট বক্স</span>
+      </button>
+      <button type='button' class='balloon-btn' id='bPop3' data-bidx='2'>
+        <span class='b-ico' id='bIco3'>🎊</span>
+        <span class='b-lbl' id='bLbl3'>ট্যাপ করো</span>
+      </button>
+    </div>
+  </div>
+
+  <div id='bdayUnlocked' hidden>
+    <div class='love-letter'>
+      <div class='love-letter-title' id='bdayFromTitle'>💌 শুভেচ্ছা বার্তা:</div>
+      <div class='love-letter-body' id='bdayNoteBody'></div>
+    </div>
+    <label for='bdayReplyInput'>তাকে ধন্যবাদ বা ছোট্ট রিপ্লাই পাঠাও ✍️ (ঐচ্ছিক)</label>
+    <input id='bdayReplyInput' maxlength='240' placeholder='যেমন: অনেক ধন্যবাদ! সারপ্রাইজটা দারুণ ছিল 💖'>
+    <div class='mbtns' style='margin-top:10px'>
+      <button type='button' class='btn full' id='bdayReplyBtn'>রিপ্লাই সেভ করো 💌</button>
+      <button type='button' class='btn sm outline full' id='bdayShareReplyBtn'>রিপ্লাই সিঙ্ক লিংক কপি করো 🔗</button>
+    </div>
+  </div>
+  <div class='visit'><a href='/' style='color:var(--r);font-weight:700;text-decoration:none'>নিজের সারপ্রাইজ কার্ড বানাও ✨</a></div>
+</section>
+
+<!-- 4b. Interactive Sorry Card -->
+<section class='card' id='sorryCard' hidden>
+  <div class='big' id='sorryEmoji'>🥺</div>
+  <h1 id='sorryTitle'>প্লিজ মাফ করে দাও!</h1>
+  <div class='love-letter' id='sorryNoteWrap'>
+    <div class='love-letter-title' id='sorryFromLbl'>📜 মনের কথা:</div>
+    <div class='love-letter-body' id='sorryNoteTxt'></div>
+  </div>
+  <div class='btns' id='sorryBtns'>
+    <button type='button' class='btn' id='sorryYes'>মাফ করলাম 💖</button>
+    <button type='button' class='btn no' id='sorryNo'>না 😤</button>
+  </div>
+  <div class='taunt' id='sorryTaunt'></div>
+
+  <div id='sorryForgivenPane' hidden>
+    <div class='love-letter' style='text-align:center'>
+      <h2 style='color:var(--r);margin:0 0 6px'>অনেক ধন্যবাদ মাফ করার জন্য! 🥹💖</h2>
+      <p style='color:var(--letter-ink)'>কথা দিচ্ছি আর কখনো এমন হবে না!</p>
+    </div>
+    <label for='sorryReplyInput'>তার জন্য কোনো শর্ত বা বার্তা লিখবে? ✍️</label>
+    <input id='sorryReplyInput' maxlength='240' placeholder='যেমন: এবার মাফ করলাম, কিন্তু কাচ্চি খাওয়াতে হবে!'>
+    <div class='mbtns' style='margin-top:10px'>
+      <button type='button' class='btn full' id='sorryReplyBtn'>বার্তা সেভ করো 💌</button>
+      <button type='button' class='btn sm outline full' id='sorryShareReplyBtn'>রিপ্লাই সিঙ্ক লিংক কপি করো 🔗</button>
+    </div>
+  </div>
+  <div class='visit'><a href='/' style='color:var(--r);font-weight:700;text-decoration:none'>নিজের সারপ্রাইজ কার্ড বানাও ✨</a></div>
+</section>
+
+</main>
+
+<div class='modal' id='modal' hidden role='dialog' aria-modal='true'>
+  <div class='box' id='mboxWrap'>
+    <div class='sheet-handle'></div>
+    <div id='mbox'></div>
+  </div>
+</div>
+<div class='foot'>❤️ <a href='https://hellojubayer.vercel.app' target='_blank' rel='noopener'>hellojubayer.vercel.app</a> • Zuu Wish সারপ্রাইজ ও উইশ হাব</div>
+
+<script src='vendor/qrcode.js'></script>
+<script src='assets/storage.js'></script>
+<script src='assets/app.js'></script>
+</body>
+</html>
