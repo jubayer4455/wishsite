@@ -163,13 +163,14 @@ p{margin:5px 0;color:var(--mute);font-size:14.5px}
 
 /* Inputs & Validation */
 label{display:block;text-align:left;font-size:13.5px;font-weight:600;margin:11px 0 5px;color:var(--ink)}
-input,textarea{
+input,textarea,select{
   width:100%;border:2px solid var(--border-soft);border-radius:14px;padding:11px 13px;
   font:inherit;font-size:16px;background:var(--surface-input);color:var(--ink);resize:vertical;
   transition:border-color .2s,box-shadow .2s;
 }
+select{cursor:pointer}
 input::placeholder,textarea::placeholder{color:var(--mute);opacity:.78}
-input:focus,textarea:focus{outline:0;border-color:var(--r);box-shadow:0 0 0 3px rgba(190,18,60,.18)}
+input:focus,textarea:focus,select:focus{outline:0;border-color:var(--r);box-shadow:0 0 0 3px rgba(190,18,60,.18)}
 @keyframes shake{
   0%,100%{transform:translateX(0)}
   20%,60%{transform:translateX(-6px)}
@@ -358,6 +359,27 @@ input:focus,textarea:focus{outline:0;border-color:var(--r);box-shadow:0 0 0 3px 
 .report-item{background:var(--surface);color:var(--ink);border:1.5px solid var(--border-soft);border-radius:14px;padding:11px 12px;font-size:13px;line-height:1.55}
 .report-item-top{display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:4px}
 .report-actions{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+
+/* Birthday ↔ ASCII Studio Connection */
+.ascii-link-wrap{margin-top:12px;background:var(--soft);border:1.5px solid var(--border-soft);border-radius:16px;padding:11px 12px}
+.ascii-toggle-row{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.ascii-toggle-label{margin:0;flex:1;cursor:pointer;display:flex;flex-direction:column;gap:2px}
+.ascii-toggle-label span{font-size:13.5px;font-weight:700;color:var(--r)}
+.ascii-toggle-label small{font-size:11.8px;font-weight:500;color:var(--mute);line-height:1.35}
+.switch{position:relative;display:inline-block;width:48px;height:28px;flex-shrink:0;margin:0;cursor:pointer}
+.switch input{opacity:0;width:0;height:0;position:absolute;margin:0}
+.switch-slider{position:absolute;inset:0;background:var(--soft-strong);border:1.5px solid var(--border-soft);border-radius:999px;transition:background .2s,border-color .2s}
+.switch-slider::before{content:'';position:absolute;height:20px;width:20px;left:3px;top:50%;transform:translateY(-50%);background:#fff;border-radius:50%;box-shadow:0 2px 6px rgba(0,0,0,.22);transition:transform .2s}
+.switch input:checked + .switch-slider{background:var(--btn-grad);border-color:transparent}
+.switch input:checked + .switch-slider::before{transform:translate(20px,-50%)}
+.switch input:focus-visible + .switch-slider{outline:3px solid var(--r);outline-offset:2px}
+.ascii-link-box{margin-top:10px;padding-top:10px;border-top:1px dashed var(--border-soft);animation:cardEnter .22s ease both}
+.ascii-auto-row{display:flex;align-items:center;gap:8px;margin-top:10px}
+.ascii-auto-row input[type='checkbox']{width:18px;height:18px;flex-shrink:0;margin:0;accent-color:var(--r);cursor:pointer}
+.ascii-reveal-box{background:var(--soft);border:1.5px dashed var(--border);border-radius:18px;padding:14px 13px;margin:12px 0;text-align:center;animation:cardEnter .35s ease both}
+.ascii-reveal-title{font-weight:700;font-size:15px;color:var(--r)}
+.ascii-embed-overlay{position:fixed;inset:0;z-index:60;background:#000;display:flex;flex-direction:column}
+.ascii-embed-overlay iframe{width:100%;height:100%;border:0;display:block;flex:1}
 
 @media (max-width:480px){
   main{padding:56px 10px 68px}

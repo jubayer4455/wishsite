@@ -1666,6 +1666,9 @@
     </section>
   </main>
 
+  <!-- Embed back button (stays visible across loading, viewer, and error states) -->
+  <button type="button" id="viewerBackToBdayBtn" class="btn-pill" style="position:fixed;top:14px;left:14px;z-index:120;font-family:var(--ui-text);background:rgba(190,18,60,0.92);color:#fff;border:1px solid rgba(255,224,232,0.5);backdrop-filter:blur(10px);box-shadow:0 8px 22px rgba(0,0,0,0.35);" hidden>&larr; জন্মদিন কার্ডে ফিরে যাও</button>
+
   <!-- ==================== 2. PRIVATE UNLISTED VIEWER ==================== -->
   <section id="viewerView" hidden aria-label="Private ASCII Portrait Viewer">
     <canvas id="viewerCanvas" aria-label="Animated colored ASCII portrait"></canvas>
@@ -7097,7 +7100,17 @@ grant execute on function public.get_portrait_by_link(text, text) to anon, authe
             ];
         this.timelinePhotos = Array.isArray(opts.timelinePhotos) ? opts.timelinePhotos.slice(0, 3) : ['', '', ''];
         this._tlImages = [null, null, null];
+        this._tlDotCache = [null, null, null];
         this._tlPhotoPromises = [];
+        this.stars = Array.from({ length: 78 }, (_, i) => ({
+          x: Math.random(),
+          y: Math.random(),
+          r: 0.7 + (i % 4) * 0.48,
+          phase: Math.random() * Math.PI * 2,
+          speed: 1.1 + (i % 5) * 0.45,
+          glyph: i % 9 === 0 ? '✦' : (i % 7 === 0 ? '·' : ''),
+          color: i % 5 === 0 ? '#ffe8b8' : (i % 3 === 0 ? '#ffd2e4' : '#e6efff')
+        }));
         this.setTimelinePhotos(this.timelinePhotos);
         this.heroName = String(opts.heroName || '').trim();
         this.nameSubtitle = (opts.nameSubtitle === undefined || opts.nameSubtitle === null)
@@ -7208,6 +7221,7 @@ grant execute on function public.get_portrait_by_link(text, text) to anon, authe
         const arr = Array.isArray(photos) ? photos.slice(0, 3) : ['', '', ''];
         this.timelinePhotos = arr;
         this._tlImages = [null, null, null];
+        this._tlDotCache = [null, null, null];
         this._tlPhotoPromises = arr.map((raw, idx) => {
           const src = String(raw || '').trim();
           if (!src || !/^(data:image\/(?:jpeg|jpg|png|webp);base64,|https?:\/\/)/i.test(src)) {
@@ -7314,6 +7328,233 @@ grant execute on function public.get_portrait_by_link(text, text) to anon, authe
           });
         }
         return out;
+      }
+
+      captureStageMorphParticles(maxCount = 220) {
+        const out = [];
+        const glyphSet = ['·', '•', '✦', '♥', '0', '1', 'I', 'U'];
+        const cols = this.mode === 'bouquet'
+          ? ['#ff5d8f', '#ffb3c6', '#ffd97d', '#ffe5ec', '#fff6fa']
+          : ['#ffe5a8', '#ffb3c6', '#d8f1ff', '#ffffff', '#ff8fab'];
+        const srcPts = this.points || [];
+        if (srcPts.length) {
+          const step = Math.max(1, Math.floor(srcPts.length / Math.min(maxCount, srcPts.length)));
+          for (let i = 0; i < srcPts.length && out.length < maxCount; i += step) {
+            const p = srcPts[i];
+            out.push({
+              nx: Math.max(-0.6, Math.min(0.6, (p.x || 0) / 340)),
+              ny: Math.max(-0.6, Math.min(0.6, (p.y || 0) / 320)),
+              color: p.color || cols[out.length % cols.length],
+              ch: p.ch || glyphSet[out.length % glyphSet.length],
+              isButterfly: out.length % 28 === 0
+            });
+          }
+        }
+        while (out.length < Math.min(120, maxCount)) {
+          const a = (out.length / 120) * Math.PI * 2;
+          const rad = 0.16 + ((out.length * 0.173) % 0.42);
+          out.push({
+            nx: Math.cos(a) * rad,
+            ny: Math.sin(a) * rad * 0.78,
+            color: cols[out.length % cols.length],
+            ch: glyphSet[out.length % glyphSet.length],
+            isButterfly: out.length % 30 === 0
+          });
+        }
+        return out;
+      }
+
+      _drawStarfield(ctx, t, W, H, audioBoost) {
+        if (!this.stars || !this.stars.length) return;
+        ctx.save();
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        for (let i = 0; i < this.stars.length; i++) {
+          const st = this.stars[i];
+          const tw = 0.25 + 0.75 * (0.5 + 0.5 * Math.sin(t * st.speed + st.phase));
+          const sx = st.x * W + Math.sin(t * 0.16 + st.phase) * 5;
+          const sy = st.y * H + Math.cos(t * 0.14 + st.phase) * 4;
+          ctx.globalAlpha = tw * (0.55 + audioBoost * 0.22);
+          ctx.fillStyle = st.color;
+          if (st.glyph) {
+            ctx.font = `600 ${Math.round(8 + st.r * 3)}px Georgia, serif`;
+            ctx.fillText(st.glyph, sx, sy);
+          } else {
+            ctx.beginPath();
+            ctx.arc(sx, sy, st.r * (0.85 + tw * 0.3), 0, Math.PI * 2);
+            ctx.fill();
+          }
+        }
+        ctx.restore();
+      }
+
+      _getTimelineDotGrid(idx, img) {
+        if (!this._tlDotCache) this._tlDotCache = [null, null, null];
+        if (this._tlDotCache[idx]) return this._tlDotCache[idx];
+        const cols = 30;
+        const rows = 26;
+        const off = document.createElement('canvas');
+        off.width = cols;
+        off.height = rows;
+        const octx = off.getContext('2d', { willReadFrequently: true });
+        if (!octx) return null;
+        const imgAsp = img.naturalWidth / img.naturalHeight;
+        const boxAsp = cols / rows;
+        let sx = 0, sy = 0, sw = img.naturalWidth, sh = img.naturalHeight;
+        if (imgAsp > boxAsp) {
+          sw = img.naturalHeight * boxAsp;
+          sx = (img.naturalWidth - sw) * 0.5;
+        } else {
+          sh = img.naturalWidth / boxAsp;
+          sy = (img.naturalHeight - sh) * 0.22;
+        }
+        octx.drawImage(img, sx, sy, sw, sh, 0, 0, cols, rows);
+        const data = octx.getImageData(0, 0, cols, rows).data;
+        const ramp = '·•*✦♥01';
+        const cells = [];
+        for (let y = 0; y < rows; y++) {
+          for (let x = 0; x < cols; x++) {
+            const p = (y * cols + x) * 4;
+            const r = data[p], g = data[p + 1], b = data[p + 2];
+            const lum = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+            if (lum < 0.08) continue;
+            const ch = ramp[Math.min(ramp.length - 1, Math.floor(lum * ramp.length))];
+            cells.push({
+              nx: (x + 0.5) / cols,
+              ny: (y + 0.5) / rows,
+              r: Math.min(255, Math.round(r * 1.15 + 24)),
+              g: Math.min(255, Math.round(g * 1.05 + 14)),
+              b: Math.min(255, Math.round(b * 1.12 + 22)),
+              lum,
+              ch
+            });
+          }
+        }
+        this._tlDotCache[idx] = { cols, rows, cells };
+        return this._tlDotCache[idx];
+      }
+
+      _drawConstellationEmblem(ctx, idx, cx, cy, size, t, audioBoost) {
+        const glyphs = ['·', '•', '✦', 'I', '♥', 'U', '0', '1'];
+        const braille = ['⠁', '⠃', '⠇', '⠏', '⠟', '⠿', '⣿'];
+        ctx.save();
+        ctx.translate(cx, cy);
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+
+        if (idx % 3 === 0) {
+          // Chapter 1: Luminous Braille/Dot-Cloud Crescent Moon + orbiting stardust
+          const moonR = size * 0.44;
+          const halo = ctx.createRadialGradient(-size * 0.06, 0, moonR * 0.1, 0, 0, moonR * 1.7);
+          halo.addColorStop(0, 'rgba(255, 224, 150, 0.28)');
+          halo.addColorStop(1, 'rgba(0, 0, 0, 0)');
+          ctx.fillStyle = halo;
+          ctx.beginPath();
+          ctx.arc(0, 0, moonR * 1.7, 0, Math.PI * 2);
+          ctx.fill();
+
+          for (let k = 0; k < 64; k++) {
+            const u = (k / 64) * Math.PI * 2;
+            const ring = (k % 3) * 0.18;
+            const px = Math.cos(u) * moonR * (0.94 - ring * 0.45);
+            const py = Math.sin(u) * moonR * (0.94 - ring * 0.45);
+            // Cut crescent inner arc
+            const dInner = Math.hypot(px - moonR * 0.36, py + moonR * 0.12);
+            if (dInner < moonR * 0.72) continue;
+            const tw = 0.55 + 0.45 * Math.sin(t * 2.8 + k * 0.6);
+            ctx.globalAlpha = tw;
+            ctx.fillStyle = k % 4 === 0 ? '#fffbe6' : '#ffd98e';
+            if (k % 5 === 0) {
+              ctx.font = `600 ${Math.round(size * 0.095)}px 'Courier New', monospace`;
+              ctx.fillText(braille[k % braille.length], px, py);
+            } else {
+              ctx.beginPath();
+              ctx.arc(px, py, Math.max(1.1, size * (0.015 + (k % 3) * 0.006)), 0, Math.PI * 2);
+              ctx.fill();
+            }
+          }
+          // Orbiting twinkling constellation star points
+          for (let s = 0; s < 10; s++) {
+            const a = t * 0.45 + (s / 10) * Math.PI * 2;
+            const sr = moonR * (1.18 + (s % 2) * 0.25);
+            const sx = Math.cos(a) * sr;
+            const sy = Math.sin(a) * sr * 0.72;
+            ctx.globalAlpha = 0.45 + 0.55 * Math.sin(t * 3.5 + s);
+            ctx.fillStyle = s % 2 === 0 ? '#fff6fa' : '#ffd2e4';
+            ctx.font = `700 ${Math.round(size * (s % 3 === 0 ? 0.11 : 0.08))}px Georgia, serif`;
+            ctx.fillText(s % 3 === 0 ? '✦' : '·', sx, sy);
+          }
+        } else if (idx % 3 === 1) {
+          // Chapter 2: Intertwined Twin White-Outline Hearts + orbiting code sparks
+          const pulse = 1 + Math.sin(t * 3.1) * 0.06 + audioBoost * 0.10;
+          const halo = ctx.createRadialGradient(0, 0, 6, 0, 0, size * 0.75);
+          halo.addColorStop(0, 'rgba(255, 105, 155, 0.30)');
+          halo.addColorStop(1, 'rgba(0, 0, 0, 0)');
+          ctx.fillStyle = halo;
+          ctx.beginPath();
+          ctx.arc(0, 0, size * 0.75, 0, Math.PI * 2);
+          ctx.fill();
+
+          strokeWhiteHeart(ctx, -size * 0.18, 0, size * 0.36 * pulse, 0.94, -0.14, 1.8);
+          strokeWhiteHeart(ctx, size * 0.18, size * 0.04, size * 0.31 * pulse, 0.84, 0.16, 1.5);
+
+          for (let k = 0; k < 28; k++) {
+            const ang = (k / 28) * Math.PI * 2 + t * 0.52;
+            const rx = Math.cos(ang) * size * (0.50 + Math.sin(t + k) * 0.08);
+            const ry = Math.sin(ang) * size * (0.38 + Math.cos(t + k) * 0.06);
+            ctx.globalAlpha = 0.4 + 0.55 * (0.5 + 0.5 * Math.sin(t * 3.4 + k));
+            ctx.fillStyle = k % 3 === 0 ? '#ffd97d' : (k % 2 === 0 ? '#ffb3c6' : '#ffffff');
+            ctx.font = `700 ${Math.round(size * 0.088)}px 'Courier New', monospace`;
+            ctx.fillText(glyphs[k % glyphs.length], rx, ry);
+          }
+        } else {
+          // Chapter 3: Luminous Diamond & Ring Constellation bridging to Scene 4
+          const halo = ctx.createRadialGradient(0, 0, 4, 0, 0, size * 0.72);
+          halo.addColorStop(0, 'rgba(210, 232, 255, 0.28)');
+          halo.addColorStop(0.55, 'rgba(255, 185, 215, 0.16)');
+          halo.addColorStop(1, 'rgba(0, 0, 0, 0)');
+          ctx.fillStyle = halo;
+          ctx.beginPath();
+          ctx.arc(0, 0, size * 0.72, 0, Math.PI * 2);
+          ctx.fill();
+
+          const rr = size * 0.29;
+          for (let k = 0; k < 34; k++) {
+            const a = (k / 34) * Math.PI * 2;
+            const rx = Math.cos(a) * rr;
+            const ry = size * 0.14 + Math.sin(a) * rr * 0.42;
+            ctx.globalAlpha = 0.55 + 0.45 * Math.sin(t * 3.5 + a * 2);
+            ctx.fillStyle = k % 3 === 0 ? '#fff5c8' : '#e6b85c';
+            ctx.beginPath();
+            ctx.arc(rx, ry, Math.max(1.2, size * 0.018), 0, Math.PI * 2);
+            ctx.fill();
+          }
+          // Glowing faceted diamond silhouette made of light lines + stars
+          const dy = -size * 0.14;
+          const dw = size * 0.20;
+          const dh = size * 0.20;
+          ctx.globalAlpha = 0.92;
+          ctx.strokeStyle = '#dff2ff';
+          ctx.lineWidth = 1.4;
+          ctx.beginPath();
+          ctx.moveTo(-dw * 0.55, dy - dh * 0.3);
+          ctx.lineTo(dw * 0.55, dy - dh * 0.3);
+          ctx.lineTo(dw, dy + dh * 0.1);
+          ctx.lineTo(0, dy + dh * 0.9);
+          ctx.lineTo(-dw, dy + dh * 0.1);
+          ctx.closePath();
+          ctx.stroke();
+          strokeWhiteHeart(ctx, 0, dy + dh * 0.12, size * 0.15 * (1 + audioBoost * 0.18), 0.92, 0, 1.2);
+
+          for (let s = 0; s < 14; s++) {
+            const a = -t * 0.6 + (s / 14) * Math.PI * 2;
+            ctx.globalAlpha = 0.35 + 0.65 * Math.sin(t * 4.2 + s);
+            ctx.fillStyle = s % 2 === 0 ? '#ffffff' : '#ffcfdf';
+            ctx.font = `700 ${Math.round(size * 0.095)}px Georgia, serif`;
+            ctx.fillText(s % 2 === 0 ? '✦' : '·', Math.cos(a) * size * 0.44, Math.sin(a) * size * 0.34);
+          }
+        }
+        ctx.restore();
       }
 
       _buildNameParticles() {
@@ -7524,17 +7765,18 @@ grant execute on function public.get_portrait_by_link(text, text) to anon, authe
       }
 
       buildTimelinePoints() {
-        for (let i = 0; i < 28; i++) {
-          const ang = (i / 28) * Math.PI * 2;
-          const rad = 160 + (i % 3) * 28;
+        const glyphs = ['✦', '·', '•', '♥', '0', '1', 'I', 'U'];
+        for (let i = 0; i < 48; i++) {
+          const ang = (i / 48) * Math.PI * 2 * 1.5;
+          const rad = 162 + (i % 4) * 26;
           this.points.push({
             x: Math.cos(ang) * rad,
-            y: -20 + Math.sin(i * 1.7) * 95,
+            y: -18 + Math.sin(i * 1.5) * 112,
             z: Math.sin(ang) * rad,
-            ch: i % 3 === 0 ? '✦' : '·',
-            color: i % 2 === 0 ? '#ffe5a8' : '#ffd2e4',
-            size: i % 3 === 0 ? 10 : 8,
-            delay: 0.1 + (i / 28) * 0.5,
+            ch: glyphs[i % glyphs.length],
+            color: i % 3 === 0 ? '#ffe5a8' : (i % 2 === 0 ? '#ffd2e4' : '#ffffff'),
+            size: i % 3 === 0 ? 10.5 : 8.5,
+            delay: 0.08 + (i / 48) * 0.65,
             phase: ang
           });
         }
@@ -7574,18 +7816,18 @@ grant execute on function public.get_portrait_by_link(text, text) to anon, authe
       }
 
       buildProposalRingPoints() {
-        const codeTokens = ['I', '♥', 'U', '∞', '✦', 'Love', 'Forever'];
-        for (let i = 0; i < 36; i++) {
-          const ang = (i / 36) * Math.PI * 2;
-          const rad = 136 + Math.sin(ang * 3) * 12;
+        const codeTokens = ['I', '♥', 'U', '∞', '✦', '·', '•', '0', '1', 'Forever'];
+        for (let i = 0; i < 58; i++) {
+          const ang = (i / 58) * Math.PI * 2 * 1.4;
+          const rad = 128 + Math.sin(ang * 3) * 22 + (i % 3) * 14;
           this.points.push({
             x: Math.cos(ang) * rad,
-            y: -14 + Math.sin(ang * 2) * 24,
+            y: -26 + Math.sin(ang * 2.1 + i * 0.2) * 52,
             z: Math.sin(ang) * rad,
             ch: codeTokens[i % codeTokens.length],
-            color: i % 2 === 0 ? '#ffb3c6' : '#fff3d1',
-            size: 11,
-            delay: 0.25 + (i / 36) * 0.65,
+            color: i % 3 === 0 ? '#ffe8b0' : (i % 2 === 0 ? '#ffb3c6' : '#dff2ff'),
+            size: i % 4 === 0 ? 11.5 : 9.2,
+            delay: 0.15 + (i / 58) * 0.75,
             phase: ang
           });
         }
@@ -8234,30 +8476,70 @@ grant execute on function public.get_portrait_by_link(text, text) to anon, authe
         const slot = 2.4;
         const activeIdx = (Math.floor(t / slot) + this.cardOffset) % count;
         if (this._tlAnimPos === undefined) this._tlAnimPos = activeIdx;
-        // Shortest smooth spring step between cards so chapter transitions glide organically!
         let dPos = activeIdx - this._tlAnimPos;
         if (Math.abs(dPos) > count * 0.5) this._tlAnimPos = activeIdx;
         else this._tlAnimPos += dPos * 0.14;
         const cx = W * 0.5;
-        const cy = H * 0.45;
-        const maxCh = Math.max(200, Math.min(340, Math.round(H * 0.50)));
-        const cw = Math.max(195, Math.min(Math.round(maxCh / 1.15), Math.min(285, Math.round(W * 0.66))));
+        const cy = H * 0.43;
+        const maxCh = Math.max(210, Math.min(344, Math.round(H * 0.50)));
+        const cw = Math.max(200, Math.min(Math.round(maxCh / 1.15), Math.min(292, Math.round(W * 0.68))));
         const ch = Math.round(cw * 1.15);
 
-        // Sort cards strictly back-to-front so active card ALWAYS draws LAST on top (zero overlap!)
+        // Soft glowing constellation aura behind active story chapter
+        const backAura = ctx.createRadialGradient(cx, cy, cw * 0.08, cx, cy, Math.max(cw * 1.15, 220));
+        backAura.addColorStop(0, `rgba(255, 130, 175, ${(0.18 + audioBoost * 0.08).toFixed(3)})`);
+        backAura.addColorStop(0.55, 'rgba(130, 75, 165, 0.09)');
+        backAura.addColorStop(1, 'rgba(0, 0, 0, 0)');
+        ctx.fillStyle = backAura;
+        ctx.beginPath();
+        ctx.arc(cx, cy, Math.max(cw * 1.15, 220), 0, Math.PI * 2);
+        ctx.fill();
+
+        // Delicate dotted constellation timeline arc linking chapters below
+        const lineY = Math.min(H - 68, cy + ch * 0.5 + 34);
+        const spanW = Math.min(cw * 0.92, W * 0.68);
+        ctx.save();
+        ctx.strokeStyle = 'rgba(255, 220, 175, 0.28)';
+        ctx.lineWidth = 1;
+        ctx.setLineDash([4, 6]);
+        ctx.beginPath();
+        ctx.moveTo(cx - spanW * 0.5, lineY);
+        ctx.quadraticCurveTo(cx, lineY + 12, cx + spanW * 0.5, lineY);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        for (let ci = 0; ci < count; ci++) {
+          const frac = count === 1 ? 0.5 : ci / (count - 1);
+          const nx = cx - spanW * 0.5 + frac * spanW;
+          const ny = lineY + Math.sin(frac * Math.PI) * 6;
+          const isAct = ci === activeIdx;
+          ctx.fillStyle = isAct ? '#ffe8b8' : 'rgba(255, 200, 222, 0.45)';
+          ctx.beginPath();
+          ctx.arc(nx, ny, isAct ? 4.8 + audioBoost * 1.8 : 2.8, 0, Math.PI * 2);
+          ctx.fill();
+          if (isAct) {
+            ctx.strokeStyle = 'rgba(255, 232, 184, 0.72)';
+            ctx.lineWidth = 1;
+            ctx.beginPath();
+            ctx.arc(nx, ny, 9.5 + Math.sin(t * 4) * 1.6, 0, Math.PI * 2);
+            ctx.stroke();
+          }
+        }
+        ctx.restore();
+
+        // Sort cards strictly back-to-front
         const order = Array.from({ length: count }, (_, idx) => idx).sort((a, b) => Math.abs(b - this._tlAnimPos) - Math.abs(a - this._tlAnimPos));
         for (let oi = 0; oi < order.length; oi++) {
           const i = order[oi];
           const dist = i - this._tlAnimPos;
           const isCur = i === activeIdx;
-          const appear = Math.min(1, Math.max(0, (t - i * 0.25) / 0.65));
+          const appear = Math.min(1, Math.max(0, (t - i * 0.18) / 0.65));
           if (appear <= 0) continue;
           const absD = Math.abs(dist);
-          const driftX = dist * (cw * 0.64) + Math.sin(t * 0.9 + i) * 3.5;
-          const driftY = Math.min(1.6, absD) * 24 + Math.cos(t * 1.1 + i) * 3.5;
-          const rot = dist * 0.125 + Math.sin(t * 0.7 + i) * 0.018;
-          const sc = Math.max(0.76, 1.0 - absD * 0.18) * (0.88 + 0.12 * appear);
-          const alpha = Math.max(0.32, 1 - absD * 0.50) * appear;
+          const driftX = dist * (cw * 0.66) + Math.sin(t * 0.9 + i) * 3.5;
+          const driftY = Math.min(1.6, absD) * 20 + Math.cos(t * 1.1 + i) * 3.2;
+          const rot = dist * 0.115 + Math.sin(t * 0.7 + i) * 0.015;
+          const sc = Math.max(0.75, 1.0 - absD * 0.19) * (0.88 + 0.12 * appear);
+          const alpha = Math.max(0.28, 1 - absD * 0.54) * appear;
 
           ctx.save();
           ctx.translate(cx + driftX, cy + driftY);
@@ -8265,31 +8547,48 @@ grant execute on function public.get_portrait_by_link(text, text) to anon, authe
           ctx.scale(sc, sc);
           ctx.globalAlpha = alpha;
 
-          // Fast radial soft halo behind the active card instead of heavy shadowBlur
-          if (isCur) {
-            const hg = ctx.createRadialGradient(0, 0, cw * 0.22, 0, 0, cw * 0.82);
-            hg.addColorStop(0, 'rgba(255, 165, 195, 0.22)');
-            hg.addColorStop(1, 'rgba(0,0,0,0)');
-            ctx.fillStyle = hg;
-            ctx.fillRect(-cw * 0.85, -ch * 0.75, cw * 1.7, ch * 1.5);
-          }
-
-          this._drawRoundedRect(ctx, -cw * 0.5, -ch * 0.5, cw, ch, 16);
-          ctx.fillStyle = isCur ? '#0f0c14' : '#0a090d';
+          // Translucent starlight glass frame (matches the living ASCII night aesthetic!)
+          const fg = ctx.createLinearGradient(-cw * 0.5, -ch * 0.5, cw * 0.5, ch * 0.5);
+          fg.addColorStop(0, isCur ? 'rgba(30, 12, 28, 0.74)' : 'rgba(14, 8, 18, 0.55)');
+          fg.addColorStop(1, isCur ? 'rgba(10, 6, 16, 0.84)' : 'rgba(6, 4, 10, 0.64)');
+          this._drawRoundedRect(ctx, -cw * 0.5, -ch * 0.5, cw, ch, 20);
+          ctx.fillStyle = fg;
           ctx.fill();
-          ctx.lineWidth = isCur ? 1.6 : 1;
-          ctx.strokeStyle = isCur ? 'rgba(255, 224, 165, 0.82)' : 'rgba(255,255,255,0.20)';
+
+          // Outer delicate champagne hairline + inner dashed dot frame
+          ctx.lineWidth = isCur ? 1.4 : 0.9;
+          ctx.strokeStyle = isCur ? 'rgba(255, 224, 168, 0.72)' : 'rgba(255, 210, 226, 0.22)';
           ctx.stroke();
 
-          // Inner art / couple photo window
-          const pad = Math.max(12, Math.round(cw * 0.06));
+          if (isCur) {
+            ctx.save();
+            this._drawRoundedRect(ctx, -cw * 0.5 + 7, -ch * 0.5 + 7, cw - 14, ch - 14, 14);
+            ctx.strokeStyle = 'rgba(255, 195, 215, 0.34)';
+            ctx.lineWidth = 0.8;
+            ctx.setLineDash([2, 5]);
+            ctx.stroke();
+            ctx.setLineDash([]);
+            // Corner twinkle stars ✦ matching Braille/ASCII aesthetic
+            ctx.fillStyle = 'rgba(255, 240, 200, 0.9)';
+            ctx.font = '600 11px Georgia, serif';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            [[-cw * 0.5 + 6, -ch * 0.5 + 6], [cw * 0.5 - 6, -ch * 0.5 + 6], [-cw * 0.5 + 6, ch * 0.5 - 6], [cw * 0.5 - 6, ch * 0.5 - 6]].forEach(([kx, ky], ki) => {
+              ctx.globalAlpha = alpha * (0.5 + 0.5 * Math.sin(t * 3.8 + ki * 1.4));
+              ctx.fillText('✦', kx, ky);
+            });
+            ctx.restore();
+          }
+
+          // Inner Memory Window (Photo rendered with living ASCII/dot halftone lattice OR Constellation Emblem)
+          const pad = Math.max(14, Math.round(cw * 0.068));
           const iw = cw - pad * 2;
           const ih = ch * 0.58;
           const iy = -ch * 0.5 + pad;
           const memImg = this._tlImages && this._tlImages[i];
           if (memImg && memImg.naturalWidth > 0 && memImg.naturalHeight > 0) {
             ctx.save();
-            this._drawRoundedRect(ctx, -iw * 0.5, iy, iw, ih, 10);
+            this._drawRoundedRect(ctx, -iw * 0.5, iy, iw, ih, 12);
             ctx.clip();
             const imgAsp = memImg.naturalWidth / memImg.naturalHeight;
             const boxAsp = iw / ih;
@@ -8299,98 +8598,69 @@ grant execute on function public.get_portrait_by_link(text, text) to anon, authe
               sx = (memImg.naturalWidth - sw) * 0.5;
             } else {
               sh = memImg.naturalWidth / boxAsp;
-              sy = (memImg.naturalHeight - sh) * 0.22; // Keep faces slightly upper-centered!
+              sy = (memImg.naturalHeight - sh) * 0.22;
             }
+            // Soft darkened base photo so the shimmering ASCII/dot lattice pops like Scene 1!
+            ctx.fillStyle = '#050208';
+            ctx.fillRect(-iw * 0.5, iy, iw, ih);
+            ctx.globalAlpha = alpha * 0.44;
             ctx.drawImage(memImg, sx, sy, sw, sh, -iw * 0.5, iy, iw, ih);
-            // Soft luxury dark bottom vignette rim + oblique laminated photo glass sheen sweep!
-            const pv = ctx.createLinearGradient(0, iy + ih * 0.55, 0, iy + ih);
+
+            // Living ASCII / colored-dot halftone overlay matching Scene 1 Portrait!
+            const dotGrid = this._getTimelineDotGrid(i, memImg);
+            if (dotGrid && dotGrid.cells.length) {
+              ctx.textAlign = 'center';
+              ctx.textBaseline = 'middle';
+              const cellFont = Math.max(6.5, (iw / dotGrid.cols) * 1.12);
+              ctx.font = `700 ${cellFont.toFixed(1)}px 'Courier New', monospace`;
+              const sweepPhase = ((t * 0.55 + i * 0.35) % 1.8) - 0.35;
+              for (let ci = 0; ci < dotGrid.cells.length; ci++) {
+                const cell = dotGrid.cells[ci];
+                const px = -iw * 0.5 + cell.nx * iw;
+                const py = iy + cell.ny * ih;
+                const glint = isCur && Math.abs(cell.nx - sweepPhase) < 0.14 ? 0.32 : 0;
+                ctx.globalAlpha = alpha * Math.min(1, 0.42 + cell.lum * 0.58 + glint);
+                ctx.fillStyle = glint > 0 ? '#fff5dc' : `rgb(${cell.r},${cell.g},${cell.b})`;
+                ctx.fillText(cell.ch, px, py);
+              }
+            }
+            const pv = ctx.createLinearGradient(0, iy + ih * 0.62, 0, iy + ih);
             pv.addColorStop(0, 'rgba(0,0,0,0)');
-            pv.addColorStop(1, 'rgba(10,6,12,0.52)');
+            pv.addColorStop(1, 'rgba(12,6,18,0.68)');
+            ctx.globalAlpha = alpha;
             ctx.fillStyle = pv;
             ctx.fillRect(-iw * 0.5, iy, iw, ih);
-            if (isCur) {
-              const sweep = ((t * 0.38) % 1.8) - 0.4;
-              const sx0 = -iw * 0.5 + sweep * iw;
-              const sg = ctx.createLinearGradient(sx0 - 38, iy, sx0 + 38, iy + ih * 0.8);
-              sg.addColorStop(0, 'rgba(255,255,255,0)');
-              sg.addColorStop(0.5, 'rgba(255,244,232,0.16)');
-              sg.addColorStop(1, 'rgba(255,255,255,0)');
-              ctx.fillStyle = sg;
-              ctx.fillRect(-iw * 0.5, iy, iw, ih);
-            }
             ctx.restore();
-            this._drawRoundedRect(ctx, -iw * 0.5, iy, iw, ih, 10);
-            ctx.strokeStyle = 'rgba(255, 224, 165, 0.42)';
-            ctx.lineWidth = 1;
+            this._drawRoundedRect(ctx, -iw * 0.5, iy, iw, ih, 12);
+            ctx.strokeStyle = 'rgba(255, 220, 175, 0.38)';
+            ctx.lineWidth = 0.9;
             ctx.stroke();
           } else {
-            this._drawRoundedRect(ctx, -iw * 0.5, iy, iw, ih, 10);
-            const wg = ctx.createRadialGradient(0, iy + ih * 0.45, 8, 0, iy + ih * 0.5, iw * 0.7);
-            if (i % 3 === 0) {
-              wg.addColorStop(0, 'rgba(255, 215, 130, 0.24)');
-              wg.addColorStop(1, '#06050a');
-            } else if (i % 3 === 1) {
-              wg.addColorStop(0, 'rgba(255, 105, 155, 0.26)');
-              wg.addColorStop(1, '#08040a');
-            } else {
-              wg.addColorStop(0, 'rgba(180, 145, 255, 0.26)');
-              wg.addColorStop(1, '#05050a');
-            }
-            ctx.fillStyle = wg;
+            this._drawRoundedRect(ctx, -iw * 0.5, iy, iw, ih, 12);
+            ctx.fillStyle = 'rgba(8, 3, 14, 0.58)';
             ctx.fill();
-            ctx.strokeStyle = 'rgba(255,255,255,0.12)';
+            ctx.strokeStyle = 'rgba(255, 210, 225, 0.18)';
+            ctx.lineWidth = 0.8;
             ctx.stroke();
-
-            // Bespoke vector memory emblem fallback
-            const my = iy + ih * 0.5;
-            const es = Math.min(1, cw / 250);
-            if (i % 3 === 0) {
-              ctx.fillStyle = '#ffe9b0';
-              ctx.beginPath();
-              ctx.arc(-8 * es, my, 28 * es, 0, Math.PI * 2);
-              ctx.fill();
-              ctx.fillStyle = '#09070d';
-              ctx.beginPath();
-              ctx.arc(3 * es, my - 5 * es, 23 * es, 0, Math.PI * 2);
-              ctx.fill();
-              ctx.fillStyle = '#ffffff';
-              ctx.font = `${Math.round(13 * es)}px Georgia, serif`;
-              ctx.textAlign = 'center';
-              ctx.fillText('✦', 26 * es, my - 22 * es);
-              ctx.fillText('·', 36 * es, my + 8 * es);
-            } else if (i % 3 === 1) {
-              strokeWhiteHeart(ctx, -16 * es, my, 30 * es * (1 + audioBoost * 0.08), 0.9, -0.14, 1.7);
-              strokeWhiteHeart(ctx, 16 * es, my + 4 * es, 25 * es * (1 + audioBoost * 0.08), 0.78, 0.16, 1.4);
-            } else {
-              ctx.strokeStyle = '#ffd97d';
-              ctx.lineWidth = 1.5;
-              ctx.beginPath();
-              ctx.moveTo(0, my - 28 * es);
-              ctx.lineTo(22 * es, my);
-              ctx.lineTo(0, my + 28 * es);
-              ctx.lineTo(-22 * es, my);
-              ctx.closePath();
-              ctx.stroke();
-              strokeWhiteHeart(ctx, 0, my, 15 * es, 0.95, 0, 1.3);
-            }
+            this._drawConstellationEmblem(ctx, i, 0, iy + ih * 0.5, Math.min(iw, ih), t, audioBoost);
           }
 
-          // Crisp chapter & caption text
-          ctx.fillStyle = 'rgba(255, 224, 165, 0.9)';
+          // Subtle chapter hairline + crisp chapter label + Bengali/English memory caption
+          ctx.fillStyle = 'rgba(255, 228, 178, 0.92)';
           ctx.font = `600 10.5px 'Courier New', Consolas, monospace`;
           ctx.textAlign = 'center';
-          ctx.fillText(`CHAPTER 0${i + 1} / 0${count}`, 0, iy + ih + 22);
+          ctx.fillText(`✦ CHAPTER 0${i + 1} / 0${count} ✦`, 0, iy + ih + 22);
 
           const rawText = cards[i] || '';
           const fontPx = rawText.length > 36 ? 12.5 : 13.5;
-          ctx.fillStyle = '#f8f2f5';
+          ctx.fillStyle = '#fff5f8';
           ctx.font = `500 ${fontPx}px 'Noto Sans Bengali', 'Hind Siliguri', sans-serif`;
           const words = rawText.split(' ');
           const lines = [];
           let cur = '';
           for (const w of words) {
             const test = cur ? cur + ' ' + w : w;
-            if (ctx.measureText(test).width > cw - 28 && cur) { lines.push(cur); cur = w; }
+            if (ctx.measureText(test).width > cw - 30 && cur) { lines.push(cur); cur = w; }
             else cur = test;
           }
           if (cur) lines.push(cur);
@@ -8404,316 +8674,380 @@ grant execute on function public.get_portrait_by_link(text, text) to anon, authe
         ctx.save();
         ctx.globalAlpha = appear;
 
-        // #8 3D Velvet Hinged Ring Box Opening + Volumetric Golden God Rays! (snappy for video & live!)
         const useBox = Boolean(this.ringBoxReveal);
-        const lidOpenP = useBox ? Math.max(0, Math.min(1, (t - 0.18) / 1.25)) : 1;
+        const lidOpenP = useBox ? Math.max(0, Math.min(1, (t - 0.18) / 1.3)) : 1;
         const lidEase = 1 - Math.pow(1 - lidOpenP, 3);
-        const ringLift = useBox ? Math.max(0, Math.min(1, (t - 0.45) / 1.2)) : 1;
+        const ringLift = useBox ? Math.max(0, Math.min(1, (t - 0.42) / 1.25)) : 1;
         const liftEase = 1 - Math.pow(1 - ringLift, 3);
 
-        const boxTopY = cy + 68 * scaleBase;
-        // Volumetric golden god rays + drifting illuminated dust motes fanning upward!
-        if (useBox && lidEase > 0.10) {
+        // Soft dreamy nebula halo behind the entire Ring Box & Diamond
+        const nebula = ctx.createRadialGradient(cx, cy + 10 * scaleBase, 14, cx, cy + 10 * scaleBase, 220 * scaleBase);
+        nebula.addColorStop(0, `rgba(255, 198, 145, ${(0.18 * lidEase + audioBoost * 0.08).toFixed(3)})`);
+        nebula.addColorStop(0.5, `rgba(255, 95, 150, ${(0.13 * appear).toFixed(3)})`);
+        nebula.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.fillStyle = nebula;
+        ctx.beginPath();
+        ctx.arc(cx, cy + 10 * scaleBase, 220 * scaleBase, 0, Math.PI * 2);
+        ctx.fill();
+
+        const bw3 = 66;
+        const bd3 = 52;
+        const byTop = 64;
+        const byBot = 104;
+
+        // Helper to draw a 3D projected polygon
+        const poly3 = (pts3, fill, stroke, lw = 1) => {
+          const pts = pts3.map(([x, y, z]) => proj(x, y, z));
+          ctx.beginPath();
+          ctx.moveTo(pts[0].x, pts[0].y);
+          for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i].x, pts[i].y);
+          ctx.closePath();
+          if (fill) { ctx.fillStyle = fill; ctx.fill(); }
+          if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = lw; ctx.stroke(); }
+          return pts;
+        };
+
+        // True 3D Volumetric God-Rays & Rising Illuminated Stardust emerging from the open box!
+        const boxCenterProj = proj(0, byTop, 0);
+        if (useBox && lidEase > 0.12) {
           ctx.save();
-          const rayA = (lidEase - 0.10) * 0.19 * (1 + audioBoost * 0.15);
-          const rayTopY = Math.max(12, cy - 155 * scaleBase);
+          const rayA = (lidEase - 0.12) * 0.22 * (1 + audioBoost * 0.18);
+          const rayTopY = Math.max(8, cy - 175 * scaleBase);
           for (let r = -2; r <= 2; r++) {
-            const rx = cx + r * 26 * scaleBase;
-            const rg = ctx.createLinearGradient(cx, boxTopY + 8 * scaleBase, rx, rayTopY);
-            rg.addColorStop(0, `rgba(255, 224, 145, ${(rayA * 0.92).toFixed(3)})`);
-            rg.addColorStop(0.55, `rgba(255, 165, 198, ${(rayA * 0.36).toFixed(3)})`);
+            const rx = boxCenterProj.x + r * 30 * scaleBase;
+            const rg = ctx.createLinearGradient(boxCenterProj.x, boxCenterProj.y, rx, rayTopY);
+            rg.addColorStop(0, `rgba(255, 228, 155, ${(rayA * 0.95).toFixed(3)})`);
+            rg.addColorStop(0.55, `rgba(255, 160, 200, ${(rayA * 0.35).toFixed(3)})`);
             rg.addColorStop(1, 'rgba(0,0,0,0)');
             ctx.fillStyle = rg;
             ctx.beginPath();
-            ctx.moveTo(cx - 16 * scaleBase, boxTopY + 4 * scaleBase);
-            ctx.lineTo(rx - 30 * scaleBase, rayTopY);
-            ctx.lineTo(rx + 30 * scaleBase, rayTopY);
-            ctx.lineTo(cx + 16 * scaleBase, boxTopY + 4 * scaleBase);
+            ctx.moveTo(boxCenterProj.x - 16 * scaleBase, boxCenterProj.y);
+            ctx.lineTo(rx - 36 * scaleBase, rayTopY);
+            ctx.lineTo(rx + 36 * scaleBase, rayTopY);
+            ctx.lineTo(boxCenterProj.x + 16 * scaleBase, boxCenterProj.y);
             ctx.closePath();
             ctx.fill();
           }
-          // Atmospheric sunlit golden dust motes floating inside light cone
-          for (let m = 0; m < 16; m++) {
-            const mp = ((t * (0.22 + (m % 3) * 0.08) + m * 0.17) % 1);
-            const my = boxTopY - mp * 195 * scaleBase;
-            const spread = (14 + mp * 88) * scaleBase;
-            const mx = cx + Math.sin(m * 2.3 + t * 0.9) * spread;
-            const ma = Math.sin(mp * Math.PI) * lidEase * 0.72;
+          // Illuminated stardust & micro heart-sparks drifting upward from the cushion
+          for (let m = 0; m < 22; m++) {
+            const mp = ((t * (0.24 + (m % 4) * 0.06) + m * 0.137) % 1);
+            const my = boxCenterProj.y - mp * 205 * scaleBase;
+            const spread = (14 + mp * 96) * scaleBase;
+            const mx = boxCenterProj.x + Math.sin(m * 2.1 + t * 1.1) * spread;
+            const ma = Math.sin(mp * Math.PI) * lidEase * 0.78;
             ctx.globalAlpha = ma;
-            ctx.fillStyle = m % 3 === 0 ? '#fff5d1' : '#ffd2a8';
-            ctx.beginPath();
-            ctx.arc(mx, my, (1.0 + (m % 3) * 0.55) * scaleBase, 0, Math.PI * 2);
-            ctx.fill();
+            if (m % 6 === 0) {
+              strokeWhiteHeart(ctx, mx, my, (4.5 + (m % 3) * 1.5) * scaleBase, ma * 0.85, Math.sin(t + m) * 0.25, 0.9);
+            } else {
+              ctx.fillStyle = m % 3 === 0 ? '#fff5d1' : '#ffb8d0';
+              ctx.beginPath();
+              ctx.arc(mx, my, (1.0 + (m % 3) * 0.55) * scaleBase, 0, Math.PI * 2);
+              ctx.fill();
+            }
           }
           ctx.restore();
         }
 
+        // True 3D Hinged Velvet & Gold-Filament Ring Box (rotates in full 3D when user drags!)
         if (useBox) {
-          const bw = 128 * scaleBase;
-          const bh = 44 * scaleBase;
-          const bx = cx - bw * 0.5;
-          const by = boxTopY;
+          const hingeY = byTop;
+          const hingeZ = -bd3;
+          // Lid opens backward from 0° (closed) to 108° (gracefully open)
+          const lidAng = lidEase * (Math.PI * 0.60);
+          const lidTip = (lx, ly, lz) => {
+            const dz = lz - hingeZ;
+            const ry = hingeY - Math.sin(lidAng) * dz - Math.cos(lidAng) * ly;
+            const rz = hingeZ + Math.cos(lidAng) * dz - Math.sin(lidAng) * ly;
+            return [lx, ry, rz];
+          };
 
-          // Subtle obsidian mirror floor reflection beneath the velvet box!
-          ctx.save();
-          const reflG = ctx.createLinearGradient(cx, by + bh, cx, by + bh + 34 * scaleBase);
-          reflG.addColorStop(0, 'rgba(130, 52, 82, 0.28)');
-          reflG.addColorStop(1, 'rgba(0, 0, 0, 0)');
+          const lidOuterPts = [
+            lidTip(-bw3, 0, -bd3),
+            lidTip(bw3, 0, -bd3),
+            lidTip(bw3, 0, bd3),
+            lidTip(-bw3, 0, bd3)
+          ];
+          const lidInnerEdge = [
+            lidTip(-bw3 + 9, 4, -bd3 + 9),
+            lidTip(bw3 - 9, 4, -bd3 + 9),
+            lidTip(bw3 - 9, 4, bd3 - 9),
+            lidTip(-bw3 + 9, 4, bd3 - 9)
+          ];
+
+          // Draw subtle ground reflection halo underneath the box
+          const reflP = proj(0, byBot + 16, 0);
+          const reflG = ctx.createRadialGradient(reflP.x, reflP.y, 12, reflP.x, reflP.y, 95 * scaleBase);
+          reflG.addColorStop(0, 'rgba(175, 58, 108, 0.28)');
+          reflG.addColorStop(1, 'rgba(0,0,0,0)');
           ctx.fillStyle = reflG;
-          this._drawRoundedRect(ctx, bx + 4 * scaleBase, by + bh + 2 * scaleBase, bw - 8 * scaleBase, 26 * scaleBase, 8 * scaleBase);
+          ctx.beginPath();
+          ctx.ellipse(reflP.x, reflP.y, 95 * scaleBase, 24 * scaleBase, 0, 0, Math.PI * 2);
           ctx.fill();
-          ctx.restore();
 
-          // Hinged velvet back lid with beveled depth & satin-padded inner lining
-          const lidH = Math.max(8 * scaleBase, bh * 1.15 * (0.20 + 0.80 * lidEase));
-          ctx.save();
-          const lidOuter = ctx.createLinearGradient(cx, by - lidH, cx, by);
-          lidOuter.addColorStop(0, '#4b1126');
-          lidOuter.addColorStop(0.55, '#2b0816');
-          lidOuter.addColorStop(1, '#120309');
-          this._drawRoundedRect(ctx, bx + 3 * scaleBase, by - lidH * 0.96, bw - 6 * scaleBase, lidH, 10 * scaleBase);
-          ctx.fillStyle = lidOuter;
-          ctx.fill();
-          ctx.strokeStyle = 'rgba(255, 224, 152, 0.82)';
-          ctx.lineWidth = 1.4;
-          ctx.stroke();
-          if (lidEase > 0.22) {
-            ctx.globalAlpha = appear * lidEase * 0.95;
-            const innerG = ctx.createRadialGradient(cx, by - lidH * 0.5, 4, cx, by - lidH * 0.45, bw * 0.55);
-            innerG.addColorStop(0, '#3a0e1f');
-            innerG.addColorStop(1, '#16040b');
-            this._drawRoundedRect(ctx, bx + 11 * scaleBase, by - lidH * 0.84, bw - 22 * scaleBase, lidH * 0.74, 7 * scaleBase);
-            ctx.fillStyle = innerG;
-            ctx.fill();
-            ctx.strokeStyle = 'rgba(255, 220, 148, 0.26)';
-            ctx.lineWidth = 0.8;
-            ctx.stroke();
-          }
-          ctx.restore();
-
-          // Velvet lower base body + beveled top lip + recessed dark ring-cushion slit!
-          const baseGrad = ctx.createLinearGradient(bx, by, bx, by + bh);
-          baseGrad.addColorStop(0, '#430f22');
-          baseGrad.addColorStop(0.32, '#220612');
-          baseGrad.addColorStop(1, '#090205');
-          this._drawRoundedRect(ctx, bx, by, bw, bh, 10 * scaleBase);
-          ctx.fillStyle = baseGrad;
-          ctx.fill();
-          ctx.strokeStyle = 'rgba(255, 214, 128, 0.85)';
-          ctx.lineWidth = 1.5;
-          ctx.stroke();
-
-          // Recessed velvet cushion slot shadow on top plane
+          // 3D Open Hinged Lid (back-lit translucent royal velvet + champagne hairline + velvet star dust)
+          poly3(lidOuterPts, 'rgba(54, 12, 32, 0.88)', 'rgba(255, 224, 155, 0.72)', 1.25);
           if (lidEase > 0.16) {
-            ctx.save();
-            ctx.globalAlpha = appear * lidEase;
-            ctx.strokeStyle = 'rgba(10, 0, 5, 0.88)';
-            ctx.lineWidth = Math.max(2.5, 4.5 * scaleBase);
-            ctx.lineCap = 'round';
-            ctx.beginPath();
-            ctx.moveTo(cx - bw * 0.24, by + 5 * scaleBase);
-            ctx.lineTo(cx + bw * 0.24, by + 5 * scaleBase);
-            ctx.stroke();
-            ctx.restore();
+            poly3(lidInnerEdge, 'rgba(26, 6, 18, 0.90)', 'rgba(255, 210, 225, 0.26)', 0.85);
           }
 
-          // Brushed antique-gold metallic clasp with specular glint
-          const cg = ctx.createLinearGradient(cx - 8 * scaleBase, by + bh * 0.2, cx + 8 * scaleBase, by + bh * 0.42);
-          cg.addColorStop(0, '#a87928');
-          cg.addColorStop(0.45, '#fff0b8');
-          cg.addColorStop(1, '#8c5d18');
-          this._drawRoundedRect(ctx, cx - 10 * scaleBase, by + bh * 0.24, 20 * scaleBase, 7.5 * scaleBase, 3.5 * scaleBase);
-          ctx.fillStyle = cg;
-          ctx.fill();
-          ctx.strokeStyle = 'rgba(255, 245, 210, 0.65)';
-          ctx.lineWidth = 0.7;
-          ctx.stroke();
+          // 3D Base Box Faces sorted by depth (Z)
+          const faces = [
+            { name: 'back',  pts: [[-bw3, byTop, -bd3], [bw3, byTop, -bd3], [bw3, byBot, -bd3], [-bw3, byBot, -bd3]], fill: 'rgba(30, 6, 18, 0.88)' },
+            { name: 'left',  pts: [[-bw3, byTop, -bd3], [-bw3, byTop, bd3], [-bw3, byBot, bd3], [-bw3, byBot, -bd3]], fill: 'rgba(42, 9, 25, 0.90)' },
+            { name: 'right', pts: [[bw3, byTop, -bd3], [bw3, byTop, bd3], [bw3, byBot, bd3], [bw3, byBot, -bd3]], fill: 'rgba(46, 10, 27, 0.90)' },
+            { name: 'front', pts: [[-bw3, byTop, bd3], [bw3, byTop, bd3], [bw3, byBot, bd3], [-bw3, byBot, bd3]], fill: 'rgba(64, 14, 36, 0.92)' },
+            { name: 'top',   pts: [[-bw3, byTop, -bd3], [bw3, byTop, -bd3], [bw3, byTop, bd3], [-bw3, byTop, bd3]], fill: 'rgba(24, 5, 14, 0.94)' }
+          ].map(f => ({
+            ...f,
+            zAvg: f.pts.reduce((s, p) => s + proj(p[0], p[1], p[2]).z, 0) / 4
+          })).sort((a, b) => b.zAvg - a.zAvg);
+
+          faces.forEach(f => {
+            poly3(f.pts, f.fill, f.name === 'top' ? 'rgba(255, 224, 155, 0.58)' : 'rgba(255, 214, 140, 0.62)', f.name === 'front' ? 1.45 : 1.0);
+            if (f.name === 'top' && lidEase > 0.14) {
+              // Inner recessed velvet cushion rim + ring slot line
+              poly3([[-bw3 + 9, byTop + 1, -bd3 + 9], [bw3 - 9, byTop + 1, -bd3 + 9], [bw3 - 9, byTop + 1, bd3 - 9], [-bw3 + 9, byTop + 1, bd3 - 9]], 'rgba(18, 4, 12, 0.96)', 'rgba(255, 200, 220, 0.22)', 0.8);
+              const sL = proj(-26, byTop + 1, 0);
+              const sR = proj(26, byTop + 1, 0);
+              ctx.strokeStyle = 'rgba(0, 0, 0, 0.92)';
+              ctx.lineWidth = Math.max(2.5, 4.2 * sL.s);
+              ctx.lineCap = 'round';
+              ctx.beginPath(); ctx.moveTo(sL.x, sL.y); ctx.lineTo(sR.x, sR.y); ctx.stroke();
+            }
+            if (f.name === 'front') {
+              // Delicate 3D diamond-shaped antique-gold clasp on front face
+              const cTop = proj(0, byTop + 11, bd3 + 2);
+              const cR = proj(9, byTop + 18, bd3 + 2);
+              const cBot = proj(0, byTop + 25, bd3 + 2);
+              const cL = proj(-9, byTop + 18, bd3 + 2);
+              ctx.beginPath();
+              ctx.moveTo(cTop.x, cTop.y); ctx.lineTo(cR.x, cR.y); ctx.lineTo(cBot.x, cBot.y); ctx.lineTo(cL.x, cL.y);
+              ctx.closePath();
+              const cg = ctx.createLinearGradient(cL.x, cTop.y, cR.x, cBot.y);
+              cg.addColorStop(0, '#a87928'); cg.addColorStop(0.5, '#fff3c4'); cg.addColorStop(1, '#8c5d18');
+              ctx.fillStyle = cg; ctx.fill();
+              ctx.strokeStyle = 'rgba(255, 245, 210, 0.85)'; ctx.lineWidth = 0.8; ctx.stroke();
+            }
+          });
+
+          // Corner starlight sparkle accents uniting the 3D box with the particle scenes!
+          [[-bw3, byTop, bd3], [bw3, byTop, bd3], [-bw3, byTop, -bd3], [bw3, byTop, -bd3]].forEach((cp, ci) => {
+            const p = proj(cp[0], cp[1], cp[2]);
+            ctx.save();
+            ctx.globalAlpha = appear * (0.45 + 0.55 * Math.sin(t * 3.8 + ci * 1.6));
+            ctx.fillStyle = '#fff5d4';
+            ctx.font = '600 10px Georgia, serif';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText('✦', p.x, p.y);
+            ctx.restore();
+          });
         }
 
-        // Levitating diamond ring lifted cleanly ABOVE the open velvet box!
-        const liftY = useBox ? ((1 - liftEase) * 86 - 24) * scaleBase : 0;
-        const ringAlpha = useBox ? Math.max(0.18, liftEase) : 1;
+        // Floating Luminous 3D Upright Gold Solitaire Ring rising cleanly out of the cushion slot!
+        const liftY = useBox ? ((1 - liftEase) * 58 - 10) * scaleBase : 0;
+        const ringAlpha = useBox ? Math.max(0.28, liftEase) : 1;
         ctx.save();
         ctx.globalAlpha = appear * ringAlpha;
         ctx.translate(0, liftY);
 
-        const aura = ctx.createRadialGradient(cx, cy - 15 * scaleBase, 6, cx, cy - 15 * scaleBase, 145 * scaleBase);
-        aura.addColorStop(0, 'rgba(255, 215, 130, 0.24)');
-        aura.addColorStop(0.5, 'rgba(255, 115, 160, 0.12)');
-        aura.addColorStop(1, 'rgba(0, 0, 0, 0)');
-        ctx.fillStyle = aura;
+        // Delicate pulsing white-outline heart halo framing the ring & diamond!
+        const haloP = proj(0, 6, 0);
+        const haloHeartScale = (98 + Math.sin(t * 2.6) * 5 + audioBoost * 16) * scaleBase;
+        strokeWhiteHeart(ctx, haloP.x, haloP.y, haloHeartScale, 0.22 + 0.10 * Math.sin(t * 2.2), Math.sin(t * 0.8) * 0.03, 1.15);
+
+        const ringR = 34;
+        const ringCy = 16; // Bottom of band sits at y=50 (floating gracefully right above velvet slot y=64)
+        const ringTilt = 0.22; // Slight natural tilt so inner 3D gold rim & band width gleam beautifully
+        const ringPt = (ang, zOff = 0) => {
+          const lx = Math.cos(ang) * ringR;
+          const ly = Math.sin(ang) * ringR;
+          const ry = ringCy + ly * Math.cos(ringTilt) - zOff * Math.sin(ringTilt);
+          const rz = ly * Math.sin(ringTilt) + zOff * Math.cos(ringTilt);
+          return proj(lx, ry, rz);
+        };
+
+        // Smooth continuous 3D band ribbon (front/back depth-split with zero coin-bump artifacts)
+        const segs = 72;
+        const backPts = [];
+        const frontPts = [];
+        const ringCenterZ = proj(0, ringCy, 0).z;
+        for (let i = 0; i <= segs; i++) {
+          const ang = (i / segs) * Math.PI * 2;
+          const pMid = ringPt(ang, 0);
+          if (pMid.z > ringCenterZ) backPts.push({ p: pMid, a: ang });
+          else frontPts.push({ p: pMid, a: ang });
+        }
+
+        const drawBandArc = (ptsArr, widthScale, isFront) => {
+          if (ptsArr.length < 2) return;
+          const runs = [];
+          let cur = [ptsArr[0]];
+          for (let i = 1; i < ptsArr.length; i++) {
+            const d = Math.hypot(ptsArr[i].p.x - ptsArr[i - 1].p.x, ptsArr[i].p.y - ptsArr[i - 1].p.y);
+            if (d > 28 * scaleBase) {
+              if (cur.length > 1) runs.push(cur);
+              cur = [];
+            }
+            cur.push(ptsArr[i]);
+          }
+          if (cur.length > 1) runs.push(cur);
+
+          for (const run of runs) {
+            const avgS = run.reduce((s, r) => s + r.p.s, 0) / run.length;
+            const lw = Math.max(4.5, 9.2 * avgS * widthScale);
+
+            const strokeRun = (col, w, oy = 0) => {
+              ctx.beginPath();
+              ctx.moveTo(run[0].p.x, run[0].p.y + oy);
+              for (let k = 1; k < run.length; k++) ctx.lineTo(run[k].p.x, run[k].p.y + oy);
+              ctx.strokeStyle = col;
+              ctx.lineWidth = w;
+              ctx.lineCap = 'round';
+              ctx.lineJoin = 'round';
+              ctx.stroke();
+            };
+
+            strokeRun(isFront ? '#5e390e' : '#3d2408', lw + 2.4 * avgS, 1.4 * avgS);
+            const p0 = run[0].p;
+            const pN = run[run.length - 1].p;
+            const bg = ctx.createLinearGradient(p0.x, p0.y, pN.x, pN.y);
+            if (isFront) {
+              bg.addColorStop(0.0, '#c8922f');
+              bg.addColorStop(0.28, '#ffe89c');
+              bg.addColorStop(0.55, '#fff8db');
+              bg.addColorStop(0.78, '#dfb04b');
+              bg.addColorStop(1.0, '#a87420');
+            } else {
+              bg.addColorStop(0.0, '#7c5318');
+              bg.addColorStop(0.5, '#c49033');
+              bg.addColorStop(1.0, '#6c4512');
+            }
+            strokeRun(bg, lw);
+            strokeRun(isFront ? 'rgba(255, 252, 236, 0.78)' : 'rgba(255, 230, 175, 0.35)', Math.max(1.1, lw * 0.24), -1.4 * avgS);
+          }
+        };
+
+        drawBandArc(backPts, 0.92, false);
+        drawBandArc(frontPts, 1.0, true);
+
+        // Compact subtle sparkle dots sweeping the polished gold band
+        for (let i = 0; i < 6; i++) {
+          const sa = (t * 0.85 + i * Math.PI * 2 / 6) % (Math.PI * 2);
+          const sp = ringPt(sa, 0);
+          const saAlpha = (0.35 + 0.65 * Math.max(0, Math.sin(t * 4.2 + i * 1.9))) * (sp.z <= ringCenterZ ? 0.95 : 0.4);
+          ctx.fillStyle = 'rgba(255, 250, 224, ' + saAlpha.toFixed(2) + ')';
+          ctx.beginPath();
+          ctx.arc(sp.x, sp.y - 1.2 * sp.s, Math.max(0.9, 1.7 * sp.s), 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        // Perfectly centered upright Tiffany-style 4-prong basket & brilliant-cut diamond solitaire
+        const crownAnchor = ringPt(-Math.PI / 2, 0);
+        const cs = Math.max(0.72, crownAnchor.s * 0.95);
+        const colY = crownAnchor.y - 3 * cs;
+        const girdleY = crownAnchor.y - 14 * cs;
+        const tableY = crownAnchor.y - 23 * cs;
+        const culetY = crownAnchor.y - 5 * cs;
+        const gHalf = 15 * cs;
+        const tHalf = 8.5 * cs;
+
+        const dHalo = ctx.createRadialGradient(crownAnchor.x, (girdleY + tableY) * 0.5, 2, crownAnchor.x, (girdleY + tableY) * 0.5, 34 * cs);
+        dHalo.addColorStop(0, 'rgba(255, 252, 255, ' + (0.52 + audioBoost * 0.16).toFixed(2) + ')');
+        dHalo.addColorStop(0.45, 'rgba(175, 226, 255, 0.24)');
+        dHalo.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.fillStyle = dHalo;
         ctx.beginPath();
-        ctx.arc(cx, cy - 15 * scaleBase, 145 * scaleBase, 0, Math.PI * 2);
+        ctx.arc(crownAnchor.x, (girdleY + tableY) * 0.5, 34 * cs, 0, Math.PI * 2);
         ctx.fill();
 
-        const R = 74;
-        const segs = 64;
-        const drawItems = [];
-        for (let i = 0; i < segs; i++) {
-          const a1 = (i / segs) * Math.PI * 2;
-          const a2 = ((i + 1) / segs) * Math.PI * 2;
-          const p1 = proj(Math.cos(a1) * R, 20, Math.sin(a1) * R);
-          const p2 = proj(Math.cos(a2) * R, 20, Math.sin(a2) * R);
-          drawItems.push({
-            kind: 'band',
-            p1, p2,
-            z: (p1.z + p2.z) * 0.5,
-            shine: 0.5 + 0.5 * Math.cos(a1 * 2 + t * 2.2)
-          });
+        // Low-set gold collar & delicate tulip prongs hugging the diamond
+        ctx.strokeStyle = '#f2d38a';
+        ctx.lineWidth = Math.max(1.4, 2.2 * cs);
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(crownAnchor.x - 10 * cs, crownAnchor.y + 2 * cs);
+        ctx.lineTo(crownAnchor.x - gHalf * 0.96, girdleY + 1 * cs);
+        ctx.moveTo(crownAnchor.x + 10 * cs, crownAnchor.y + 2 * cs);
+        ctx.lineTo(crownAnchor.x + gHalf * 0.96, girdleY + 1 * cs);
+        ctx.moveTo(crownAnchor.x - 4.5 * cs, colY);
+        ctx.lineTo(crownAnchor.x - tHalf * 0.72, girdleY + 1 * cs);
+        ctx.moveTo(crownAnchor.x + 4.5 * cs, colY);
+        ctx.lineTo(crownAnchor.x + tHalf * 0.72, girdleY + 1 * cs);
+        ctx.stroke();
+
+        const dTL = { x: crownAnchor.x - tHalf, y: tableY };
+        const dTR = { x: crownAnchor.x + tHalf, y: tableY };
+        const dL = { x: crownAnchor.x - gHalf, y: girdleY };
+        const dR = { x: crownAnchor.x + gHalf, y: girdleY };
+        const dMidG = { x: crownAnchor.x, y: girdleY + 1.2 * cs };
+        const dCulet = { x: crownAnchor.x, y: culetY };
+
+        const fireA = 0.5 + 0.5 * Math.sin(t * 3.8);
+        const fireB = 0.5 + 0.5 * Math.cos(t * 4.6 + 1.1);
+
+        const dg = ctx.createLinearGradient(dTL.x, tableY, dR.x, culetY);
+        dg.addColorStop(0, '#ffffff');
+        dg.addColorStop(0.35, '#e2f4ff');
+        dg.addColorStop(0.72, '#9bd6ff');
+        dg.addColorStop(1, '#ffeaf4');
+        ctx.fillStyle = dg;
+        ctx.beginPath();
+        ctx.moveTo(dTL.x, dTL.y); ctx.lineTo(dTR.x, dTR.y);
+        ctx.lineTo(dR.x, dR.y); ctx.lineTo(dCulet.x, dCulet.y); ctx.lineTo(dL.x, dL.y);
+        ctx.closePath();
+        ctx.fill();
+
+        const facets = [
+          { pts: [dTL, dTR, dMidG], col: 'rgba(255,255,255,' + (0.68 + 0.28 * fireA).toFixed(2) + ')' },
+          { pts: [dTL, dMidG, dL], col: 'rgba(176,226,255,' + (0.42 + 0.42 * fireB).toFixed(2) + ')' },
+          { pts: [dTR, dR, dMidG], col: 'rgba(255,212,235,' + (0.34 + 0.42 * (1 - fireA)).toFixed(2) + ')' },
+          { pts: [dL, dMidG, dCulet], col: 'rgba(110,188,255,' + (0.36 + 0.34 * fireA).toFixed(2) + ')' },
+          { pts: [dMidG, dR, dCulet], col: 'rgba(255,238,200,' + (0.38 + 0.36 * fireB).toFixed(2) + ')' }
+        ];
+        for (const f of facets) {
+          ctx.fillStyle = f.col;
+          ctx.beginPath();
+          ctx.moveTo(f.pts[0].x, f.pts[0].y); ctx.lineTo(f.pts[1].x, f.pts[1].y); ctx.lineTo(f.pts[2].x, f.pts[2].y);
+          ctx.closePath();
+          ctx.fill();
         }
 
-        const crownBase = proj(0, 12, R);
-        const dTop = proj(0, -44, R);
-        const dLeft = proj(-26, -24, R);
-        const dRight = proj(26, -24, R);
-        const dTableL = proj(-15, -42, R);
-        const dTableR = proj(15, -42, R);
-        drawItems.push({
-          kind: 'diamond',
-          z: crownBase.z - 2,
-          crownBase, dTop, dLeft, dRight, dTableL, dTableR
+        ctx.strokeStyle = 'rgba(255,255,255,0.94)';
+        ctx.lineWidth = Math.max(0.9, 1.15 * cs);
+        ctx.beginPath();
+        ctx.moveTo(dTL.x, dTL.y); ctx.lineTo(dTR.x, dTR.y);
+        ctx.lineTo(dR.x, dR.y); ctx.lineTo(dCulet.x, dCulet.y); ctx.lineTo(dL.x, dL.y);
+        ctx.closePath();
+        ctx.moveTo(dL.x, dL.y); ctx.lineTo(dR.x, dR.y);
+        ctx.moveTo(dTL.x, dTL.y); ctx.lineTo(dCulet.x, dCulet.y); ctx.lineTo(dTR.x, dTR.y);
+        ctx.stroke();
+
+        const glint = (0.62 + 0.38 * Math.sin(t * 4.5)) * (1 + audioBoost * 0.25);
+        const gx = dTR.x - 1.5 * cs;
+        const gy = dTR.y + 1.5 * cs;
+        const gr = 17 * cs * glint;
+        const sg = ctx.createRadialGradient(gx, gy, 0.5, gx, gy, gr * 0.65);
+        sg.addColorStop(0, 'rgba(255,255,255,0.98)');
+        sg.addColorStop(0.4, 'rgba(195,235,255,0.52)');
+        sg.addColorStop(1, 'rgba(255,255,255,0)');
+        ctx.fillStyle = sg;
+        ctx.beginPath(); ctx.arc(gx, gy, gr * 0.65, 0, Math.PI * 2); ctx.fill();
+        ctx.save();
+        ctx.translate(gx, gy);
+        ctx.strokeStyle = 'rgba(255,255,255,0.96)';
+        ctx.lineWidth = Math.max(1.0, 1.35 * cs);
+        ctx.beginPath(); ctx.moveTo(-gr, 0); ctx.lineTo(gr, 0); ctx.moveTo(0, -gr); ctx.lineTo(0, gr); ctx.stroke();
+        ctx.rotate(Math.PI * 0.25);
+        ctx.strokeStyle = 'rgba(215,242,255,0.78)';
+        ctx.lineWidth = 0.85;
+        ctx.beginPath(); ctx.moveTo(-gr * 0.5, 0); ctx.lineTo(gr * 0.5, 0); ctx.moveTo(0, -gr * 0.5); ctx.lineTo(0, gr * 0.5); ctx.stroke();
+        ctx.restore();
+
+        ctx.fillStyle = '#fff5cf';
+        [[dL.x * 0.96 + crownAnchor.x * 0.04, girdleY + 1 * cs], [dR.x * 0.96 + crownAnchor.x * 0.04, girdleY + 1 * cs]].forEach(([px, py]) => {
+          ctx.beginPath(); ctx.arc(px, py, Math.max(1.2, 1.8 * cs), 0, Math.PI * 2); ctx.fill();
         });
-
-        drawItems.sort((a, b) => b.z - a.z);
-
-        for (let i = 0; i < drawItems.length; i++) {
-          const item = drawItems[i];
-          if (item.kind === 'band') {
-            // Dual-depth 18k champagne-gold ring band: dark bevel edge + bright polished specular crest!
-            const spec = Math.pow(item.shine, 1.8);
-            const rBase = Math.round(162 + item.shine * 93);
-            const gBase = Math.round(118 + item.shine * 116);
-            const bBase = Math.round(52 + spec * 165);
-            ctx.lineCap = 'round';
-            // Deep bevel shadow under band
-            ctx.strokeStyle = `rgb(${Math.round(rBase * 0.56)}, ${Math.round(gBase * 0.48)}, ${Math.round(bBase * 0.36)})`;
-            ctx.lineWidth = Math.max(6.2, 14.5 * item.p1.s);
-            ctx.beginPath();
-            ctx.moveTo(item.p1.x, item.p1.y + 1.4);
-            ctx.lineTo(item.p2.x, item.p2.y + 1.4);
-            ctx.stroke();
-            // Polished gold body
-            ctx.strokeStyle = `rgb(${rBase}, ${gBase}, ${bBase})`;
-            ctx.lineWidth = Math.max(4.8, 12 * item.p1.s);
-            ctx.beginPath();
-            ctx.moveTo(item.p1.x, item.p1.y);
-            ctx.lineTo(item.p2.x, item.p2.y);
-            ctx.stroke();
-            // Crisp specular brushed-gold highlight ribbon
-            if (spec > 0.35) {
-              ctx.strokeStyle = `rgba(255, 250, 232, ${((spec - 0.35) * 0.92).toFixed(3)})`;
-              ctx.lineWidth = Math.max(1.2, 3.2 * item.p1.s);
-              ctx.beginPath();
-              ctx.moveTo(item.p1.x, item.p1.y - 2.2 * item.p1.s);
-              ctx.lineTo(item.p2.x, item.p2.y - 2.2 * item.p1.s);
-              ctx.stroke();
-            }
-          } else {
-            const cb = item.crownBase;
-            // 4-prong platinum claw setting cradling the diamond realistically
-            const prongs = [
-              [cb.x - 10 * cb.s, cb.y + 2 * cb.s, item.dLeft.x * 0.88 + cb.x * 0.12, item.dLeft.y - 2 * cb.s],
-              [cb.x + 10 * cb.s, cb.y + 2 * cb.s, item.dRight.x * 0.88 + cb.x * 0.12, item.dRight.y - 2 * cb.s],
-              [cb.x - 4 * cb.s, cb.y + 3 * cb.s, item.dTableL.x * 0.65 + item.dLeft.x * 0.35, item.dLeft.y + 4 * cb.s],
-              [cb.x + 4 * cb.s, cb.y + 3 * cb.s, item.dTableR.x * 0.65 + item.dRight.x * 0.35, item.dRight.y + 4 * cb.s]
-            ];
-            ctx.strokeStyle = '#eef4ff';
-            ctx.lineWidth = Math.max(1.6, 2.7 * cb.s);
-            ctx.lineCap = 'round';
-            for (const [x1, y1, x2, y2] of prongs) {
-              ctx.beginPath();
-              ctx.moveTo(x1, y1);
-              ctx.lineTo(x2, y2);
-              ctx.stroke();
-            }
-
-            // Brilliant-cut multi-facet diamond with shifting rainbow fire dispersion!
-            const culetX = cb.x, culetY = cb.y - 6 * cb.s;
-            const girdleMidX = (item.dLeft.x + item.dRight.x) * 0.5;
-            const girdleMidY = (item.dLeft.y + item.dRight.y) * 0.5;
-            const fireA = 0.5 + 0.5 * Math.sin(t * 3.8);
-            const fireB = 0.5 + 0.5 * Math.cos(t * 4.6 + 1.2);
-
-            // Outer silhouette base fill
-            const dg = ctx.createLinearGradient(item.dTableL.x, item.dTop.y, item.dRight.x, culetY);
-            dg.addColorStop(0, '#ffffff');
-            dg.addColorStop(0.38, '#d8f1ff');
-            dg.addColorStop(0.72, '#8fd0ff');
-            dg.addColorStop(1, '#fff1f7');
-            ctx.fillStyle = dg;
-            ctx.beginPath();
-            ctx.moveTo(item.dTableL.x, item.dTableL.y);
-            ctx.lineTo(item.dTableR.x, item.dTableR.y);
-            ctx.lineTo(item.dRight.x, item.dRight.y);
-            ctx.lineTo(culetX, culetY);
-            ctx.lineTo(item.dLeft.x, item.dLeft.y);
-            ctx.closePath();
-            ctx.fill();
-
-            // Individual shifting pavilion & crown kite facets (subtle rainbow fire!)
-            const facets = [
-              { pts: [item.dTableL, item.dTableR, { x: girdleMidX, y: girdleMidY }], col: `rgba(255, 255, 255, ${(0.55 + 0.35 * fireA).toFixed(2)})` },
-              { pts: [item.dTableL, { x: girdleMidX, y: girdleMidY }, item.dLeft], col: `rgba(170, 224, 255, ${(0.35 + 0.45 * fireB).toFixed(2)})` },
-              { pts: [item.dTableR, item.dRight, { x: girdleMidX, y: girdleMidY }], col: `rgba(255, 210, 232, ${(0.28 + 0.45 * (1 - fireA)).toFixed(2)})` },
-              { pts: [item.dLeft, { x: girdleMidX, y: girdleMidY }, { x: culetX, y: culetY }], col: `rgba(98, 178, 255, ${(0.30 + 0.35 * fireA).toFixed(2)})` },
-              { pts: [{ x: girdleMidX, y: girdleMidY }, item.dRight, { x: culetX, y: culetY }], col: `rgba(255, 238, 198, ${(0.32 + 0.38 * fireB).toFixed(2)})` }
-            ];
-            for (const f of facets) {
-              ctx.fillStyle = f.col;
-              ctx.beginPath();
-              ctx.moveTo(f.pts[0].x, f.pts[0].y);
-              ctx.lineTo(f.pts[1].x, f.pts[1].y);
-              ctx.lineTo(f.pts[2].x, f.pts[2].y);
-              ctx.closePath();
-              ctx.fill();
-            }
-
-            // Razor-sharp white facet edges
-            ctx.strokeStyle = 'rgba(255, 255, 255, 0.9)';
-            ctx.lineWidth = 1.05;
-            ctx.beginPath();
-            ctx.moveTo(item.dTableL.x, item.dTableL.y);
-            ctx.lineTo(item.dTableR.x, item.dTableR.y);
-            ctx.lineTo(item.dRight.x, item.dRight.y);
-            ctx.lineTo(culetX, culetY);
-            ctx.lineTo(item.dLeft.x, item.dLeft.y);
-            ctx.closePath();
-            ctx.moveTo(item.dLeft.x, item.dLeft.y); ctx.lineTo(item.dRight.x, item.dRight.y);
-            ctx.moveTo(item.dTableL.x, item.dTableL.y); ctx.lineTo(culetX, culetY); ctx.lineTo(item.dTableR.x, item.dTableR.y);
-            ctx.stroke();
-
-            // 8-point rotating diamond fire starburst + soft glow core
-            const glint = (0.55 + 0.45 * Math.sin(t * 4.5)) * (1 + audioBoost * 0.25);
-            const gx = item.dTableR.x * 0.65 + item.dTop.x * 0.35;
-            const gy = item.dTableR.y;
-            const gr = 20 * cb.s * glint;
-            const sg = ctx.createRadialGradient(gx, gy, 0.5, gx, gy, gr * 0.65);
-            sg.addColorStop(0, 'rgba(255,255,255,0.95)');
-            sg.addColorStop(0.4, 'rgba(195,235,255,0.45)');
-            sg.addColorStop(1, 'rgba(255,255,255,0)');
-            ctx.fillStyle = sg;
-            ctx.beginPath();
-            ctx.arc(gx, gy, gr * 0.65, 0, Math.PI * 2);
-            ctx.fill();
-
-            ctx.save();
-            ctx.translate(gx, gy);
-            ctx.strokeStyle = 'rgba(255,255,255,0.95)';
-            ctx.lineWidth = 1.4;
-            ctx.beginPath();
-            ctx.moveTo(-gr, 0); ctx.lineTo(gr, 0);
-            ctx.moveTo(0, -gr); ctx.lineTo(0, gr);
-            ctx.stroke();
-            ctx.rotate(Math.PI * 0.25);
-            ctx.strokeStyle = 'rgba(210,240,255,0.72)';
-            ctx.lineWidth = 0.9;
-            ctx.beginPath();
-            ctx.moveTo(-gr * 0.55, 0); ctx.lineTo(gr * 0.55, 0);
-            ctx.moveTo(0, -gr * 0.55); ctx.lineTo(0, gr * 0.55);
-            ctx.stroke();
-            ctx.restore();
-          }
-        }
         ctx.restore();
         ctx.restore();
       }
@@ -8835,6 +9169,8 @@ grant execute on function public.get_portrait_by_link(text, text) to anon, authe
           };
         };
 
+        this._drawStarfield(ctx, t, W, H, audioBoost);
+
         if (this.mode === 'bouquet') {
           this._drawSkyLanterns(ctx, t, W, H, false);
           this._drawMorphIntro(ctx, t, W, H, cx, cy);
@@ -8844,9 +9180,11 @@ grant execute on function public.get_portrait_by_link(text, text) to anon, authe
           this.renderNameReveal(ctx, t, dt, W, H, audioBoost);
         } else if (this.mode === 'timeline') {
           this._drawSkyLanterns(ctx, t, W, H, false);
+          this._drawMorphIntro(ctx, t, W, H, cx, cy);
           this.renderStoryTimeline(ctx, t, W, H, audioBoost);
         } else {
-          if (this.celebrating) this._drawSkyLanterns(ctx, t, W, H, true);
+          this._drawSkyLanterns(ctx, t, W, H, this.celebrating);
+          this._drawMorphIntro(ctx, t, W, H, cx, cy);
           this.renderRealisticProposalRing(ctx, t, dt, proj, scaleBase, cx, cy, audioBoost);
         }
 
@@ -8926,8 +9264,8 @@ grant execute on function public.get_portrait_by_link(text, text) to anon, authe
           this._postLabels.length = 0;
         }
 
-        // Gently Falling Rose Petals in Act 2 Bouquet stage
-        if (this.mode === 'bouquet' && this.petals && this.petals.length) {
+        // Gently Falling Rose Petals across Bouquet, Our Story & Ring Box scenes for seamless visual continuity
+        if ((this.mode === 'bouquet' || this.mode === 'timeline' || this.mode === 'proposal') && this.petals && this.petals.length) {
           for (let i = 0; i < this.petals.length; i++) {
             const pt = this.petals[i];
             const yn = (pt.y + t * pt.speedY) % 1.18;
@@ -12402,6 +12740,8 @@ grant execute on function public.get_portrait_by_link(text, text) to anon, authe
             viewerMorphPts = viewerRenderer.captureMorphParticles(300);
           } else if (actNum === 2 && viewerAct === 'name' && viewer3DRenderer && typeof viewer3DRenderer.captureNameMorphParticles === 'function') {
             viewerMorphPts = viewer3DRenderer.captureNameMorphParticles(260);
+          } else if ((actNum === 3 || actNum === 4) && viewer3DRenderer && typeof viewer3DRenderer.captureStageMorphParticles === 'function') {
+            viewerMorphPts = viewer3DRenderer.captureStageMorphParticles(220);
           }
         }
         viewerAct = actNum;
@@ -12513,7 +12853,7 @@ grant execute on function public.get_portrait_by_link(text, text) to anon, authe
           }
         } else if (actNum === 3 && useTl) {
           $('viewerTitleText').textContent = 'আমাদের ছোট্ট গল্প';
-          $('viewerHintText').textContent = '3 Polaroid Moments • Tap Next to open the ring box';
+          $('viewerHintText').textContent = 'Living Memory Constellations • Tap card or Next to open the ring box';
           viewer3DRenderer = new ThreeDCodeStageRenderer(canvasEl, {
             mode: 'timeline',
             ambientHearts: settings.ambientHearts,
@@ -12521,7 +12861,8 @@ grant execute on function public.get_portrait_by_link(text, text) to anon, authe
             skyLanterns: settings.skyLanterns !== false,
             lanternTexts: settings.lanternTexts,
             timelineCards: settings.timelineCards,
-            timelinePhotos: settings.timelinePhotos
+            timelinePhotos: settings.timelinePhotos,
+            morphFrom: viewerMorphPts
           });
           $('viewerStoryNextBtn').textContent = 'Next: Open Ring Box →';
           $('viewerStoryNextBtn').hidden = false;
@@ -12532,14 +12873,15 @@ grant execute on function public.get_portrait_by_link(text, text) to anon, authe
         } else {
           viewerAct = 4;
           $('viewerTitleText').textContent = p.title || 'Special Question';
-          $('viewerHintText').textContent = 'Watch the velvet ring box open • Drag to spin';
+          $('viewerHintText').textContent = 'Watch the 3D velvet ring box open • Drag to spin';
           viewer3DRenderer = new ThreeDCodeStageRenderer(canvasEl, {
             mode: 'proposal',
             ambientHearts: settings.ambientHearts,
             cinemaBloom: settings.cinemaBloom,
             skyLanterns: settings.skyLanterns !== false,
             lanternTexts: settings.lanternTexts,
-            ringBoxReveal: settings.ringBoxReveal !== false
+            ringBoxReveal: settings.ringBoxReveal !== false,
+            morphFrom: viewerMorphPts
           });
           $('viewerProposalQuestion').textContent = settings.proposalQuestion || 'Will you be mine forever?';
           $('viewerProposalYesBtn').textContent = settings.proposalYesText || 'Yes, Forever ♥';
@@ -12881,7 +13223,37 @@ grant execute on function public.get_portrait_by_link(text, text) to anon, authe
       copyToClipboard(buildShareUrl(viewerCurrentToken), 'Private share link copied');
     });
 
-    $('vHomeBtn').addEventListener('click', () => navigateHome());
+    const urlParamsInit = new URLSearchParams(window.location.search);
+    const isEmbedMode = urlParamsInit.get('embed') === '1' || urlParamsInit.get('from') === 'bday';
+    if (isEmbedMode && $('viewerBackToBdayBtn')) {
+      $('viewerBackToBdayBtn').hidden = false;
+      $('viewerBackToBdayBtn').addEventListener('click', () => {
+        try { viewerAudio.stop(); } catch (_) {}
+        if (window.parent && window.parent !== window) {
+          window.parent.postMessage({ type: 'zuu_ascii_close' }, '*');
+        } else if (window.history.length > 1) {
+          window.history.back();
+        } else {
+          window.location.href = '../';
+        }
+      });
+    }
+    window.addEventListener('message', (e) => {
+      if (e && e.origin === window.location.origin && e.data && e.data.type === 'zuu_ascii_play_audio' && viewerActiveSettings && viewerActiveSettings.audioPreset !== 'silent') {
+        viewerAudio.play({ fromGesture: true }).then((ok) => {
+          if (ok) { clearViewerAudioUnlock(); $('vSoundBtn').textContent = 'Mute'; $('tapSoundBtn').hidden = true; }
+        }).catch(() => {});
+      }
+    });
+
+    $('vHomeBtn').addEventListener('click', () => {
+      if (isEmbedMode && window.parent && window.parent !== window) {
+        try { viewerAudio.stop(); } catch (_) {}
+        window.parent.postMessage({ type: 'zuu_ascii_close' }, '*');
+      } else {
+        navigateHome();
+      }
+    });
 
     // =========================================================================
     // 14. ADMIN PANEL: AUTH, STUDIO EDITOR, MY PORTRAITS & HOSTING
@@ -13018,6 +13390,8 @@ grant execute on function public.get_portrait_by_link(text, text) to anon, authe
           studioMorphPts = studioRenderer.captureMorphParticles(280);
         } else if (actNum === 2 && studioPreviewAct === 'name' && studio3DRenderer && typeof studio3DRenderer.captureNameMorphParticles === 'function') {
           studioMorphPts = studio3DRenderer.captureNameMorphParticles(260);
+        } else if ((actNum === 3 || actNum === 4) && studio3DRenderer && typeof studio3DRenderer.captureStageMorphParticles === 'function') {
+          studioMorphPts = studio3DRenderer.captureStageMorphParticles(220);
         }
       }
       if (actNum === 1 && studioState.settings.gardenSequence && studioState.imageEl && !studioState.videoEl) {
@@ -13092,8 +13466,8 @@ grant execute on function public.get_portrait_by_link(text, text) to anon, authe
             : actNum === 2
               ? 'Act 2: Morph, Lanterns & Bouquet'
               : actNum === 3
-                ? 'Act 3: 3-Card Story Timeline'
-                : 'Act 4: 3D Ring Box & Proposal';
+                ? 'Act 3: Living Story Constellations'
+                : 'Act 4: 3D Velvet Ring Box & Proposal';
           studio3DRenderer = new ThreeDCodeStageRenderer(sCan, {
             mode: modeName,
             heroName: studioState.settings.heroName,
@@ -13105,7 +13479,7 @@ grant execute on function public.get_portrait_by_link(text, text) to anon, authe
             timelineCards: studioState.settings.timelineCards,
             timelinePhotos: studioState.settings.timelinePhotos,
             ringBoxReveal: studioState.settings.ringBoxReveal !== false,
-            morphFrom: (actNum === 2 || actNum === 'name') ? studioMorphPts : []
+            morphFrom: (actNum === 2 || actNum === 3 || actNum === 4 || actNum === 'name') ? studioMorphPts : []
           });
           if (actNum === 'name' && studioAutoStoryPlaying && studioState.settings.storyMode) {
             studioStoryTimer = setTimeout(() => {

@@ -56,7 +56,7 @@ async function run() {
     assert.strictEqual(ZuuStorage.decodePayload('not-valid-base64!!!'), null);
   });
 
-  test('buildShareUrl & expandCompactPayload roundtrip', () => {
+  test('buildShareUrl & expandCompactPayload roundtrip (quiz + birthday ASCII)', () => {
     const rec = {
       id: 'q12345',
       mode: 'quiz',
@@ -71,6 +71,27 @@ async function run() {
     assert.strictEqual(expanded.mode, 'quiz');
     assert.strictEqual(expanded.theme, 'midnight');
     assert.deepStrictEqual(expanded.payload.answers, [2]);
+
+    const bdayRec = {
+      id: 'bday77',
+      mode: 'birthday',
+      to_name: 'মিথিলা',
+      from_name: 'রিয়াদ',
+      theme: 'lavender',
+      payload: { ascii_portrait_id: 'love-ascii-2026', ascii_auto: true }
+    };
+    const bUrl = new URL(ZuuStorage.buildShareUrl('https://zuuwish.app/', bdayRec));
+    const bExp = ZuuStorage.expandCompactPayload(ZuuStorage.decodePayload(bUrl.searchParams.get('d')));
+    assert.strictEqual(bExp.mode, 'birthday');
+    assert.strictEqual(bExp.payload.ascii_portrait_id, 'love-ascii-2026');
+    assert.strictEqual(bExp.payload.ascii_auto, true);
+
+    const bdayManual = { ...bdayRec, payload: { ascii_portrait_id: 'manual-1', ascii_auto: false } };
+    const mUrl = new URL(ZuuStorage.buildShareUrl('https://zuuwish.app/', bdayManual));
+    const mExp = ZuuStorage.expandCompactPayload(ZuuStorage.decodePayload(mUrl.searchParams.get('d')));
+    assert.strictEqual(mExp.payload.ascii_portrait_id, 'manual-1');
+    assert.strictEqual(mExp.payload.ascii_auto, false);
+    assert.strictEqual(typeof ZuuStorage.cloudListMyAsciiPortraits, 'function');
   });
 
   test('normalizeWhatsApp handles BD & international numbers and rejects invalid short input', () => {
@@ -180,6 +201,11 @@ async function run() {
     assert(appJs.includes('https://hellojubayer.vercel.app'));
     assert(asciiCfg.includes('https://hellojubayer.vercel.app'));
     assert(schemaSql.includes('upsert_wish_by_owner') && schemaSql.includes('upsert_my_portrait'));
+    assert(html.includes('id=\'bdayAsciiToggle\'') && html.includes('id=\'asciiEmbedOverlay\'') && html.includes('id=\'asciiEmbedFrame\''));
+    assert(appJs.includes('zuu_ascii_close') && appJs.includes('zuu_ascii_play_audio'));
+    assert(asciiHtml.includes('zuu_ascii_close') && asciiHtml.includes('zuu_ascii_play_audio') && asciiHtml.includes('viewerBackToBdayBtn'));
+    const stylesCss = fs.readFileSync(path.join(ROOT, 'assets', 'styles.css'), 'utf8');
+    assert(stylesCss.includes('.ascii-embed-overlay') && stylesCss.includes('input,textarea,select'));
   });
 
   test('Offline qrcode.js generates valid matrix for share URL', () => {

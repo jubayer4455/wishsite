@@ -138,6 +138,36 @@
     <input id='wFrom' maxlength='40' placeholder='যেমন: রিয়াদ'>
     <label for='wNote' id='wMsgLbl'>জন্মদিনের শুভেচ্ছা বার্তা 🎂</label>
     <textarea id='wNote' rows='2' maxlength='500' placeholder='যেমন: শুভ জন্মদিন! তোমার প্রতিটি দিন আনন্দে ভরে উঠুক…'></textarea>
+
+    <div class='ascii-link-wrap' id='bdayAsciiWrap'>
+      <div class='ascii-toggle-row'>
+        <label class='ascii-toggle-label' for='bdayAsciiToggle'>
+          <span>🎨 ASCII পোর্ট্রেট যুক্ত করো (মিউজিকসহ)</span>
+          <small>চাইলে অন রাখো—জন্মদিনের উইশ শেষে ASCII সারপ্রাইজ মিউজিকসহ প্লে হবে</small>
+        </label>
+        <label class='switch' for='bdayAsciiToggle' aria-label='ASCII পোর্ট্রেট যুক্ত করার সুইচ'>
+          <input type='checkbox' id='bdayAsciiToggle' aria-controls='bdayAsciiBox'>
+          <span class='switch-slider' aria-hidden='true'></span>
+        </label>
+      </div>
+      <div class='ascii-link-box' id='bdayAsciiBox' hidden>
+        <div style='display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap'>
+          <label for='bdayAsciiSelect' style='margin:0'>তোমার সেভ করা ASCII পোর্ট্রেট বেছে নাও</label>
+          <button type='button' class='chip' id='bdayAsciiRefreshBtn' style='padding:3px 9px;font-size:11.5px'>↺ রিফ্রেশ</button>
+        </div>
+        <select id='bdayAsciiSelect' style='margin-top:6px'>
+          <option value=''>পোর্ট্রেট লোড হচ্ছে…</option>
+        </select>
+        <label for='bdayAsciiToken' style='margin-top:10px'>অথবা ASCII শেয়ার কোড / লিংক পেস্ট করো</label>
+        <input id='bdayAsciiToken' maxlength='240' placeholder='যেমন: my-love-2026 বা ?p=... লিংক'>
+        <div class='ascii-auto-row'>
+          <input type='checkbox' id='bdayAsciiAutoPlay' checked>
+          <label for='bdayAsciiAutoPlay' style='margin:0;font-size:13px'>উইশ শেষে ৫ সেকেন্ড পর মিউজিকসহ অটো-প্লে হবে</label>
+        </div>
+        <a class='btn sm outline full' id='bdayCreateAsciiLink' href='ascii-studio/' style='display:block;text-decoration:none;text-align:center;margin-top:10px'>🎨 নতুন ASCII পোর্ট্রেট বানাও →</a>
+      </div>
+    </div>
+
     <div style='margin-top:14px'>
       <button type='button' class='btn full' id='wMake'>সারপ্রাইজ লিংক তৈরি করো ✨</button>
     </div>
@@ -453,6 +483,14 @@
       <div class='love-letter-title' id='bdayFromTitle'>💌 শুভেচ্ছা বার্তা:</div>
       <div class='love-letter-body' id='bdayNoteBody'></div>
     </div>
+    <div class='ascii-reveal-box' id='bdayAsciiRevealBox' hidden>
+      <div class='ascii-reveal-title'>🎨 তোমার জন্য একটি স্পেশাল ASCII সারপ্রাইজ যুক্ত আছে!</div>
+      <p class='small' id='bdayAsciiCountdownTxt' style='margin:4px 0 10px'>উইশ পড়া শেষ? মিউজিকসহ ASCII সারপ্রাইজ প্লে করো ✨</p>
+      <div class='mbtns'>
+        <button type='button' class='btn full' id='bdayPlayAsciiBtn'>🎨 এখনই মিউজিকসহ ASCII সারপ্রাইজ দেখো ✨</button>
+        <button type='button' class='btn sm back full' id='bdayCancelAsciiAutoBtn' hidden>⏸️ থামাও, আগে রিপ্লাই লিখি</button>
+      </div>
+    </div>
     <label for='bdayReplyInput'>তাকে ধন্যবাদ বা ছোট্ট রিপ্লাই পাঠাও ✍️ (ঐচ্ছিক)</label>
     <input id='bdayReplyInput' maxlength='240' placeholder='যেমন: অনেক ধন্যবাদ! সারপ্রাইজটা দারুণ ছিল 💖'>
     <div class='mbtns' style='margin-top:10px'>
@@ -493,6 +531,10 @@
 </section>
 
 </main>
+
+<div class='ascii-embed-overlay' id='asciiEmbedOverlay' hidden role='dialog' aria-modal='true' aria-label='ASCII পোর্ট্রেট সারপ্রাইজ'>
+  <iframe id='asciiEmbedFrame' title='ASCII Portrait Surprise' allow='autoplay; microphone; camera; fullscreen'></iframe>
+</div>
 
 <div class='modal' id='modal' hidden role='dialog' aria-modal='true'>
   <div class='box' id='mboxWrap'>

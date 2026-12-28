@@ -20,7 +20,8 @@
     cloudGetWish,
     cloudUpdateWish,
     cloudListMyWishes,
-    cloudDeleteWish
+    cloudDeleteWish,
+    cloudListMyAsciiPortraits
   } = window.ZuuStorage;
 
   const $ = id => document.getElementById(id);
@@ -80,6 +81,8 @@
     document.querySelectorAll('#cTheme .theme-pill').forEach(btn => {
       btn.classList.toggle('on', btn.getAttribute('data-theme-val') === currentTheme);
     });
+    const bdayAsciiCreateLink = $('bdayCreateAsciiLink');
+    if (bdayAsciiCreateLink) bdayAsciiCreateLink.href = 'ascii-studio/?theme=' + encodeURIComponent(currentTheme);
   }
 
   themes.forEach((th, idx) => {
@@ -247,15 +250,73 @@
   $('qzNextBtn').onclick = () => { if (qzSetupIdx < customQuizBank.length - 1) { haptic(15); qzSetupIdx++; renderQuizSetupStep(); } };
   renderQuizSetupStep();
 
-  // ---------- Wish Sub-Type Toggle ----------
+  // ---------- Wish Sub-Type Toggle & Birthday ASCII Connection ----------
   let selectedWishType = 'birthday';
+  let bdayAsciiLoaded = false;
+
+  async function loadBdayAsciiPortraits(force = false) {
+    const sel = $('bdayAsciiSelect');
+    if (!sel || (bdayAsciiLoaded && !force)) return;
+    sel.innerHTML = '';
+    const loadingOpt = document.createElement('option');
+    loadingOpt.value = '';
+    loadingOpt.textContent = 'পোর্ট্রেট লোড হচ্ছে…';
+    sel.appendChild(loadingOpt);
+
+    const list = await cloudListMyAsciiPortraits();
+    bdayAsciiLoaded = true;
+    sel.innerHTML = '';
+    const curTok = extractAsciiToken($('bdayAsciiToken').value);
+
+    const defaultOpt = document.createElement('option');
+    defaultOpt.value = '';
+    defaultOpt.textContent = list.length
+      ? '— সেভ করা ASCII পোর্ট্রেট বেছে নাও —'
+      : 'কোনো সেভ করা ASCII পোর্ট্রেট নেই (কোড পেস্ট করো বা নতুন বানাও)';
+    sel.appendChild(defaultOpt);
+
+    list.forEach(p => {
+      const opt = document.createElement('option');
+      opt.value = p.id;
+      opt.textContent = '🎨 ' + (p.title || 'Untitled Portrait') + ' (' + p.id + ')';
+      if (curTok && curTok === p.id) opt.selected = true;
+      sel.appendChild(opt);
+    });
+  }
+
+  $('bdayAsciiToggle').onchange = () => {
+    haptic(15);
+    const on = $('bdayAsciiToggle').checked;
+    $('bdayAsciiBox').hidden = !on;
+    if (on) loadBdayAsciiPortraits(false);
+  };
+  $('bdayAsciiRefreshBtn').onclick = () => {
+    haptic(15);
+    loadBdayAsciiPortraits(true);
+    showToast('ASCII পোর্ট্রেট তালিকা রিফ্রেশ হয়েছে');
+  };
+  $('bdayAsciiSelect').onchange = () => {
+    const val = $('bdayAsciiSelect').value;
+    if (val) $('bdayAsciiToken').value = val;
+  };
+  $('bdayAsciiToken').oninput = () => {
+    const tok = extractAsciiToken($('bdayAsciiToken').value);
+    const sel = $('bdayAsciiSelect');
+    if (sel) {
+      const match = Array.from(sel.options).some(o => o.value === tok);
+      sel.value = match ? tok : '';
+    }
+  };
+
   document.querySelectorAll('#wishTypeChips .chip').forEach(b => {
     b.onclick = () => {
       haptic(15);
       document.querySelectorAll('#wishTypeChips .chip').forEach(x => x.classList.remove('on'));
       b.classList.add('on');
       selectedWishType = b.getAttribute('data-wtype');
-      if (selectedWishType === 'birthday') {
+      const isBday = selectedWishType === 'birthday';
+      $('bdayAsciiWrap').hidden = !isBday;
+      if (isBday) {
         $('wMsgLbl').textContent = 'জন্মদিনের শুভেচ্ছা বার্তা 🎂';
         $('wNote').placeholder = 'যেমন: শুভ জন্মদিন! তোমার প্রতিটি দিন আনন্দে ভরে উঠুক…';
       } else {
@@ -1176,6 +1237,104 @@
     let micCtx = null;
     let poppedCount = 0;
 
+    // Optional connected ASCII Studio portrait surprise
+    const asciiId = extractAsciiToken(rec.payload && rec.payload.ascii_portrait_id);
+    const asciiAuto = !(rec.payload && rec.payload.ascii_auto === false);
+    const asciiRevealBox = $('bdayAsciiRevealBox');
+    const asciiCountdownTxt = $('bdayAsciiCountdownTxt');
+    const asciiCancelBtn = $('bdayCancelAsciiAutoBtn');
+    const asciiOverlay = $('asciiEmbedOverlay');
+    const asciiFrame = $('asciiEmbedFrame');
+    let asciiAutoTimer = null;
+    let asciiSecondsLeft = 0;
+    let asciiOverlayOpen = false;
+
+    function cancelAsciiAutoCountdown(msgText) {
+      if (asciiAutoTimer) {
+        clearInterval(asciiAutoTimer);
+        asciiAutoTimer = null;
+      }
+      if (asciiCancelBtn) asciiCancelBtn.hidden = true;
+      if (msgText && asciiCountdownTxt) asciiCountdownTxt.textContent = msgText;
+    }
+
+    function sendAsciiPlayAudio() {
+      try {
+        if (asciiFrame && asciiFrame.contentWindow) {
+          asciiFrame.contentWindow.postMessage({ type: 'zuu_ascii_play_audio' }, location.origin);
+        }
+      } catch (e) {}
+    }
+
+    function openAsciiSurprise() {
+      if (!asciiId || !asciiOverlay || !asciiFrame) return;
+      cancelAsciiAutoCountdown('আবার দেখতে চাইলে নিচের বাটনে চাপো ✨');
+      stopMusic();
+      asciiOverlayOpen = true;
+      asciiOverlay.hidden = false;
+      document.body.style.overflow = 'hidden';
+      asciiFrame.onload = () => {
+        sendAsciiPlayAudio();
+        setTimeout(sendAsciiPlayAudio, 350);
+      };
+      asciiFrame.src = 'ascii-studio/?p=' + encodeURIComponent(asciiId) + '&embed=1&from=bday&theme=' + encodeURIComponent(currentTheme);
+    }
+
+    function closeAsciiSurprise() {
+      if (!asciiOverlayOpen && asciiOverlay && asciiOverlay.hidden) return;
+      asciiOverlayOpen = false;
+      if (asciiOverlay) asciiOverlay.hidden = true;
+      if (asciiFrame) {
+        asciiFrame.onload = null;
+        asciiFrame.src = 'about:blank';
+      }
+      document.body.style.overflow = '';
+      if (asciiCountdownTxt) asciiCountdownTxt.textContent = 'আবার দেখতে চাইলে নিচের বাটনে চাপো ✨';
+      if (asciiCancelBtn) asciiCancelBtn.hidden = true;
+      const repEl = $('bdayReplyInput');
+      if (repEl && typeof repEl.focus === 'function' && !repEl.disabled) repEl.focus();
+    }
+
+    function startAsciiAutoCountdown() {
+      if (!asciiId || !asciiAuto) return;
+      cancelAsciiAutoCountdown();
+      asciiSecondsLeft = 5;
+      if (asciiCancelBtn) asciiCancelBtn.hidden = false;
+      if (asciiCountdownTxt) {
+        asciiCountdownTxt.textContent = '🎨 ' + toBnDigits(asciiSecondsLeft) + ' সেকেন্ড পর তোমার স্পেশাল ASCII সারপ্রাইজ মিউজিকসহ শুরু হচ্ছে…';
+      }
+      asciiAutoTimer = setInterval(() => {
+        asciiSecondsLeft--;
+        if (asciiSecondsLeft <= 0) {
+          openAsciiSurprise();
+        } else if (asciiCountdownTxt) {
+          asciiCountdownTxt.textContent = '🎨 ' + toBnDigits(asciiSecondsLeft) + ' সেকেন্ড পর তোমার স্পেশাল ASCII সারপ্রাইজ মিউজিকসহ শুরু হচ্ছে…';
+        }
+      }, 1000);
+    }
+
+    if (asciiId && asciiRevealBox) {
+      asciiRevealBox.hidden = false;
+      $('bdayPlayAsciiBtn').onclick = () => {
+        haptic(22);
+        openAsciiSurprise();
+      };
+      asciiCancelBtn.onclick = () => {
+        haptic(15);
+        cancelAsciiAutoCountdown('অটো-প্লে থামানো হয়েছে — আগে রিপ্লাই লিখো, তারপর নিচের বাটনে চেপে ASCII দেখো ✨');
+      };
+      window.addEventListener('message', e => {
+        if (e && e.origin === location.origin && e.data && e.data.type === 'zuu_ascii_close') {
+          closeAsciiSurprise();
+        }
+      });
+      window.addEventListener('keydown', e => {
+        if (e.key === 'Escape' && asciiOverlayOpen) closeAsciiSurprise();
+      });
+    } else if (asciiRevealBox) {
+      asciiRevealBox.hidden = true;
+    }
+
     function cleanupMic() {
       if (micStream) {
         try { micStream.getTracks().forEach(t => t.stop()); } catch (e) {}
@@ -1242,6 +1401,7 @@
             $('bdayUnlocked').hidden = false;
             burst(); playCelebrationChime();
             showToast('শুভ জন্মদিন ' + toN + '! 🎂🎉');
+            if (asciiId && asciiAuto) startAsciiAutoCountdown();
           }, 450);
         }
       };
@@ -1672,6 +1832,18 @@
       $('wMake').onclick = async () => {
         const t = $('wTo').value.trim().slice(0, 40);
         if (!t) { shakeEl($('wTo')); showToast('তার নাম লিখো'); return; }
+        const payload = {};
+        if (selectedWishType === 'birthday' && $('bdayAsciiToggle').checked) {
+          const rawAscii = ($('bdayAsciiToken').value || $('bdayAsciiSelect').value || '').trim();
+          const asciiTok = extractAsciiToken(rawAscii);
+          if (!asciiTok) {
+            shakeEl($('bdayAsciiToken'));
+            showToast('সঠিক ASCII শেয়ার কোড বা লিংক দাও (অথবা সুইচ অফ করো)');
+            return;
+          }
+          payload.ascii_portrait_id = asciiTok;
+          payload.ascii_auto = Boolean($('bdayAsciiAutoPlay').checked);
+        }
         haptic(25);
         const f = $('wFrom').value.trim().slice(0, 40);
         const note = $('wNote').value.trim().slice(0, 500);
@@ -1679,7 +1851,7 @@
         const record = await cloudSaveWish({
           id: generateId(), mode: selectedWishType, to_name: t, from_name: f,
           question: selectedWishType === 'birthday' ? 'শুভ জন্মদিন!' : 'প্লিজ মাফ করে দাও!',
-          love_note: note, status: 'created', theme: currentTheme, payload: {}
+          love_note: note, status: 'created', theme: currentTheme, payload
         });
         $('wMake').disabled = false;
         showGeneratedOutput(record);

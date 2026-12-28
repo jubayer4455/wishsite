@@ -104,6 +104,10 @@
       if (Array.isArray(rec.payload.questions)) out.qs = rec.payload.questions;
       if (Array.isArray(rec.payload.answers)) out.ans = rec.payload.answers;
     }
+    if (rec.mode === 'birthday' && rec.payload && rec.payload.ascii_portrait_id) {
+      out.ap = String(rec.payload.ascii_portrait_id).slice(0, 64);
+      out.aa = rec.payload.ascii_auto === false ? 0 : 1;
+    }
     return out;
   }
 
@@ -113,6 +117,10 @@
     const payload = {};
     if (Array.isArray(p.qs)) payload.questions = p.qs;
     if (Array.isArray(p.ans)) payload.answers = p.ans;
+    if (p.ap) {
+      payload.ascii_portrait_id = String(p.ap).slice(0, 64);
+      payload.ascii_auto = p.aa === 0 ? false : true;
+    }
     if (mode === 'quiz' || mode === 'ngl') payload.entries = [];
 
     return {
@@ -425,6 +433,38 @@
     return getAllReports();
   }
 
+  async function cloudListMyAsciiPortraits(storage) {
+    const localList = [];
+    const s = storage || (typeof localStorage !== 'undefined' ? localStorage : null);
+    if (s) {
+      try {
+        const raw = s.getItem('zuu_ascii_portraits_v1');
+        const parsed = raw ? JSON.parse(raw) : [];
+        if (Array.isArray(parsed)) localList.push(...parsed);
+      } catch (e) {}
+    }
+    let cloudList = [];
+    const res = await callSupabaseRpc('list_my_portraits', { p_owner_key: getOrCreateOwnerKey(s) });
+    if (res.ok && res.data && res.data.ok && Array.isArray(res.data.portraits)) {
+      cloudList = res.data.portraits;
+    }
+    const idRe = /^[a-zA-Z0-9_-]{3,64}$/;
+    const map = new Map();
+    [...localList, ...cloudList].forEach(p => {
+      if (p && typeof p.id === 'string' && idRe.test(p.id.trim())) {
+        const cleanId = p.id.trim();
+        map.set(cleanId, {
+          id: cleanId,
+          title: String(p.title || 'Untitled Portrait').slice(0, 80),
+          created_at: p.created_at || p.updated_at || ''
+        });
+      }
+    });
+    return Array.from(map.values()).sort((a, b) =>
+      String(b.created_at || '').localeCompare(String(a.created_at || ''))
+    );
+  }
+
   return {
     SUPABASE_URL,
     SUPABASE_ANON_KEY,
@@ -453,6 +493,7 @@
     cloudGetWish,
     cloudUpdateWish,
     cloudListMyWishes,
-    cloudDeleteWish
+    cloudDeleteWish,
+    cloudListMyAsciiPortraits
   };
 });
